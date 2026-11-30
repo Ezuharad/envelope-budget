@@ -1,0 +1,81 @@
+// A tiny fake of the Plaid API endpoints the app uses. Transactions come in
+// pages keyed by cursor, so tests can walk through realistic updates:
+// a pending charge, then its posted version, an edit, and a new charge.
+
+const { Y, M } = require("./fixtures");
+const pad = n => String(n).padStart(2, "0");
+const day = (d, m = M) => `${Y}-${pad(m + 1)}-${pad(d)}`;
+
+const KEYS = { client_id: "test-client", secret: "test-secret" };
+
+function tx(id, cents, merchant, date, extra = {}) {
+  return {
+    transaction_id: id, account_id: "acc1", amount: cents / 100, date, authorized_date: date,
+    merchant_name: merchant, name: merchant, pending: false, pending_transaction_id: null,
+    personal_finance_category: { primary: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_GROCERIES" },
+    ...extra,
+  };
+}
+
+function createFakePlaid() {
+  const state = { calls: [], updateMode: false, syncError: null };
+  const pages = {
+    "": {
+      added: [
+        tx("tj-p", 3094, "Trader Joe's", day(3), { pending: true }),
+        tx("shell", 4500, "Shell", day(2)),
+        tx("old", 999, "Old Cafe", day(28, M - 1)),                       // last month: skipped
+        tx("pay", -50000, "Payment Thank You", day(4), {                    // card payment: skipped
+          personal_finance_category: { primary: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" } }),
+        tx("amz", -1200, "Amazon", day(4)),                                 // refund: goes to Inbox
+      ],
+      modified: [], removed: [], next: "c1",
+    },
+    c1: {
+      added: [tx("tj", 3150, "Trader Joe's", day(3), { pending_transaction_id: "tj-p" })],  // posted version
+      modified: [tx("shell", 4600, "Shell", day(2))],
+      removed: [{ transaction_id: "tj-p" }],
+      next: "c2",
+    },
+    c2: { added: [tx("tj2", 2210, "Trader Joe's", day(5))], modified: [], removed: [], next: "c3" },
+    c3: { added: [], modified: [], removed: [], next: "c3" },
+  };
+
+  function handle(url, b) {
+    const path = url.replace(/^https:\/\/(sandbox|production)\.plaid\.com/, "");
+    state.calls.push(path);
+    if (b.client_id !== KEYS.client_id || b.secret !== KEYS.secret)
+      return { error_code: "INVALID_API_KEYS", error_message: "invalid client_id or secret provided" };
+    switch (path) {
+      case "/institutions/get": return { institutions: [] };
+      case "/link/token/create":
+        state.updateMode = !!b.access_token;
+        return { link_token: "link-token", hosted_link_url: "https://hosted.plaid.com/link/test" };
+      case "/link/token/get":
+        return state.updateMode
+          ? { link_sessions: [{ finished_at: "now" }] }
+          : { link_sessions: [{ finished_at: "now", results: { item_add_results: [{
+              public_token: "public-token",
+              institution: { name: "Lakeside Credit Union" },
+              accounts: [{ id: "acc1", name: "Mastercard", mask: "1234", type: "credit" }],
+            }] } }] };
+      case "/item/public_token/exchange": return { access_token: "access-token", item_id: "item1" };
+      case "/transactions/sync": {
+        if (b.access_token !== "access-token") return { error_code: "INVALID_ACCESS_TOKEN", error_message: "bad token" };
+        if (state.syncError) return state.syncError;
+        const p = pages[b.cursor || ""];
+        return {
+          added: p.added, modified: p.modified, removed: p.removed, next_cursor: p.next, has_more: false,
+          accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit" }],
+          transactions_update_status: "HISTORICAL_UPDATE_COMPLETE",
+        };
+      }
+      case "/item/remove": return {};
+    }
+    return { error_code: "UNKNOWN_ENDPOINT", error_message: path };
+  }
+
+  return { handle, state, KEYS };
+}
+
+module.exports = { createFakePlaid };
