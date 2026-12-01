@@ -473,6 +473,7 @@ test("settings: version at the bottom; Expenses month headings have no totals", 
   await page.click('[data-act="settings"]');
   await sleep(450);
   assert.match(await sheet().locator(".version").innerText(), /^Gudget v\d+\.\d+\.\d+$/);
+  assert.match(await sheet().locator(".build").innerText(), /^Build (\d+|\?) · [0-9a-f]{7}$/);
   await sheet().locator("#done").click();
   await sleep(400);
   await page.click('[data-act="tab"][data-id="arch"]');

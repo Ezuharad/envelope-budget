@@ -1,60 +1,43 @@
-// The build: src/ files put together into one script (assemble), and the
-// rules in src/shared.js that the app and the widget both use.
+// The build (scripts/build.js): src/ bundled into one script, and the rules
+// in src/shared/ that the app and the widget both use.
 
-const { test, after } = require("node:test");
+const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const { assemble, whereIs, SRC_DIR } = require("../scripts/build");
+const esbuild = require("esbuild");
+const { bundle, SRC_DIR } = require("../scripts/build");
 
-// A throwaway src/ folder: { "main.js": "…", "a/b.js": "…" }.
-const temps = [];
-after(() => temps.forEach(d => fs.rmSync(d, { recursive: true, force: true })));
-function tempSrc(files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "envbudget-src-"));
-  temps.push(dir);
-  for (const [name, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    fs.writeFileSync(path.join(dir, name), text);
-  }
-  return dir;
-}
-test("build: includes are replaced by their files, nested and in place", () => {
-  const dir = tempSrc({
-    "main.js": "// top\n// @include a.js\nconst z = 3;\n",
-    "a.js": "const a = 1;\n  // @include sub/b.js\n",
-    "sub/b.js": "  const b = 2;\n",
-    "s.css": "body{color:red}\n",
-  });
-  const { code, lines } = assemble(dir);
-  assert.equal(code, "// top\nconst a = 1;\n  const b = 2;\nconst z = 3;\n");
-  assert.deepEqual(lines.map(l => `${l.file}:${l.line}`), ["main.js:1", "a.js:1", "sub/b.js:1", "main.js:3"]);
-  assert.equal(whereIs(lines, 3), "src/sub/b.js:1");
-});
-
-test("build: a text file becomes a template literal; unsafe text and bad includes are refused", () => {
-  const css = assemble(tempSrc({ "main.js": "// @include s.css as CSS\n", "s.css": "a{b:c}\nd{e:f}\n" }));
-  assert.equal(css.code, "const CSS = `\na{b:c}\nd{e:f}\n`;\n");
-  assert.throws(() => assemble(tempSrc({ "main.js": "// @include s.css as CSS\n", "s.css": "a{content:\"\\2212\"}\n" })), /can't contain/);
-  assert.throws(() => assemble(tempSrc({ "main.js": "// @include gone.js\n" })), /no file src\/gone\.js/);
-  assert.throws(() => assemble(tempSrc({ "main.js": "// @include a.js\n", "a.js": "// @include main.js\n" })), /includes itself/);
-});
+const b = bundle();
+const rel = f => f.replace(/^src\//, "");
 
 test("build: every file in src/ is used", () => {
-  const used = new Set(assemble().lines.map(l => l.file));
+  const used = new Set([...b.inputs, ...b.page.inputs].map(rel));
   const all = [];
   const walk = d => fs.readdirSync(path.join(SRC_DIR, d), { withFileTypes: true }).forEach(e =>
     e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
   walk("");
-  assert.deepEqual(all.filter(f => !used.has(f)), []);
+  assert.deepEqual(all.filter(f => !used.has(f) && !f.endsWith(".d.ts") && !f.endsWith(".json")), []);
 });
 
-// shared.js is put both inside app() (the web page) and at the top level (the
-// widget), so it must work with nothing else around it.
-test("shared rules: self-contained, and give the app's and widget's answers", () => {
-  const src = fs.readFileSync(path.join(SRC_DIR, "shared.js"), "utf8");
-  const r = new Function(`${src}; return { money, tone, monthBudget, barFrac, needsLogin, keyOf, MONTHS };`)();
+test("build: the page and the Scriptable side only share src/shared/", () => {
+  const page = b.page.inputs.map(rel), script = b.inputs.map(rel);
+  assert.deepEqual(page.filter(f => f.startsWith("script/")), [], "the page can't use Scriptable code");
+  assert.deepEqual(script.filter(f => f.startsWith("page/") && f !== "page/styles.css"), [], "the Scriptable side can't use page code");
+});
+
+test("build: one script, starting with Scriptable's icon line, with the page inside", () => {
+  assert.match(b.code, /^\/\/ icon-color: green; icon-glyph: envelope;\n/);
+  assert.ok(!/^\s*(import|export)\b/m.test(b.code), "no import/export left");
+  assert.ok(!/<\/script/i.test(b.page.code), "the page code can't end its <script> early");
+});
+
+// src/shared/ is used by both sides, so it must work with nothing else around it.
+test("shared rules: give the app's and widget's answers", () => {
+  const cjs = esbuild.buildSync({ entryPoints: [path.join(SRC_DIR, "shared", "rules.js")], bundle: true, format: "cjs", write: false }).outputFiles[0].text;
+  const m = { exports: {} };
+  new Function("module", "exports", cjs)(m, m.exports);
+  const r = m.exports;
   assert.equal(r.money(-123456, false, "$"), "-$1,234.56");
   assert.equal(r.money(99950, true, "$"), "$1,000");
   assert.equal(r.keyOf(2026, 0), "2026-01");

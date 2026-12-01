@@ -1,5 +1,6 @@
-// dist/Envelope Budget.js (the copy to paste into Scriptable) is src/ put
-// together without comments: it must be up to date and behave exactly like the source.
+// dist/Envelope Budget.js (the copy to paste into Scriptable) is src/ bundled
+// without comments: it must be up to date and behave exactly like the bundle
+// with comments that the other tests run.
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");

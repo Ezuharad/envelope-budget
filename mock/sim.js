@@ -68,11 +68,36 @@ function showError(text) {
   $("#banner").hidden = false;
   log(text.split("\n")[0], "err");
 }
-// Where line n of the put-together script is in src/ ("app/bank.js:12").
-let scriptLines = [];
-const srcAt = n => scriptLines[n - 1] ? "src/" + scriptLines[n - 1] : `script line ${n}`;
+// Source maps (from the server) turn a position in the bundled script or
+// page into a file and line in src/: lookup(line, column) → "src/page/bank.js:12".
+function sourceMap(map) {
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const lines = []; let src = 0, sl = 0;
+  for (const line of map.mappings.split(";")) {
+    const segs = []; let col = 0;
+    for (const seg of line.split(",")) {
+      if (!seg) continue;
+      const v = []; let n = 0, shift = 0;
+      for (const ch of seg) {
+        const d = B64.indexOf(ch);
+        n += (d & 31) << shift;
+        if (d & 32) shift += 5; else { v.push(n & 1 ? -(n >>> 1) : n >>> 1); n = 0; shift = 0; }
+      }
+      col += v[0];
+      if (v.length >= 4) { src += v[1]; sl += v[2]; segs.push([col, src, sl]); }
+    }
+    lines.push(segs);
+  }
+  return (line, col) => {
+    const segs = lines[line - 1]; if (!segs || !segs.length) return null;
+    let best = segs[0]; for (const s of segs) if (s[0] <= col) best = s;
+    return `${map.sources[best[1]].replace(/^.*?(?=src\/)/, "")}:${best[2] + 1}`;
+  };
+}
+let maps = { script: () => null, page: () => null };
+const srcAt = (which, line, col) => maps[which](line, col) || `${which} line ${line}`;
 // Script errors carry positions in the Function wrapper (2 lines of header).
-const fixStack = s => String(s).replace(/<anonymous>:(\d+)(?::\d+)?/g, (m, l) => srcAt(l - 2));
+const fixStack = s => String(s).replace(/<anonymous>:(\d+):(\d+)/g, (m, l, c) => srcAt("script", l - 2, c - 1));
 const errText = e => fixStack((e && e.stack) || (e && e.message) || e);
 
 // ------------------------------------------------------------------ plaid
@@ -86,7 +111,10 @@ async function loadScript(force) {
   const r = await fetch("/app.js", { cache: "no-store" });
   if (!r.ok) throw new Error(await r.text());
   scriptSrc = await r.text();
-  try { scriptLines = await (await fetch("/app-lines.json", { cache: "no-store" })).json(); } catch (e) { scriptLines = []; }
+  try {
+    const m = await (await fetch("/app-maps.json", { cache: "no-store" })).json();
+    maps = { script: sourceMap(m.script), page: sourceMap(m.page) };
+  } catch (e) {}
   return scriptSrc;
 }
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -96,12 +124,10 @@ const PARAMS = ["FileManager", "Keychain", "Request", "Safari", "ShareSheet", "P
 async function runScript(env) {
   const src = await loadScript();
   let fn;
+  // Syntax errors in src/ are caught by the build (loadScript shows them);
+  // this only fails if the bundle itself can't run here.
   try { fn = new AsyncFunction(...PARAMS, src); }
-  catch (e) {
-    let where = "";
-    try { where = (await (await fetch("/check", { cache: "no-store" })).json()).error || ""; } catch (x) {}
-    throw new Error(`The app doesn't parse: ${e.message}${where ? "\n\n" + where : ""}`);
-  }
+  catch (e) { throw new Error(`The app doesn't parse: ${e.message}`); }
   return fn(...PARAMS.map(k => env[k]));
 }
 
@@ -235,16 +261,16 @@ function transformHTML(html, s) {
     .replace(/env\(\s*safe-area-inset-(top|bottom|left|right)\s*(?:,[^)]*)?\)/g, (m, side) => SAFE[side] + "px");
   const head = `<script>(${pageShim.toString()})(${JSON.stringify({ offset: clockOffset() })});<\/script><style>${SHIM_CSS}</style>`;
   html = html.replace(/<head>/i, m => m + head);
-  // For mapping page error positions back to lines in the script file.
-  const lineOf = (text, needle) => { const i = text.indexOf(needle); return i < 0 ? 0 : text.slice(0, i).split("\n").length; };
-  s.docAppLine = lineOf(html, "(function app(");
-  s.srcAppLine = lineOf(scriptSrc || "", "function app(");
+  // For mapping page error positions back to files in src/: the page's code
+  // starts on the line after <script id="app">.
+  const i = html.indexOf('<script id="app">');
+  s.pageLine = i < 0 ? 0 : html.slice(0, i).split("\n").length;
   return html;
 }
 
 window.__simPageError = msg => {
   const s = session;
-  const fixed = s ? String(msg).replace(/about:srcdoc:(\d+)/g, (m, l) => srcAt(l - s.docAppLine + s.srcAppLine)) : msg;
+  const fixed = s ? String(msg).replace(/about:srcdoc:(\d+):(\d+)/g, (m, l, c) => srcAt("page", l - s.pageLine, c - 1)) : msg;
   showError("Error in the app's page:\n" + fixed);
 };
 

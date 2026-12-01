@@ -24,10 +24,13 @@ Requires Node 18+.
 npm install
 npx playwright install chromium   # one time
 npm run build                     # dist/Envelope Budget.js from src/ (npm test does this first)
+npm run typecheck                 # type check src/ (npm test does this too)
 npm test                          # about a minute
 npm run screenshots               # PNGs of every screen in screenshots/
 npm run mock                      # interactive mock at http://localhost:4173
 ```
+
+Settings shows the Gudget version (`src/script/config.js`, changed by hand for changes you can see) and under it the build stamp, which the build makes: `Build 57 · 3f9a2c1` is the number of commits that changed the code and a fingerprint of the exact file, so you can tell which copy is on the phone.
 
 If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm test`.
 
@@ -47,15 +50,20 @@ The tests run the real script with stand-ins for Scriptable's APIs and drive the
 ## Layout
 
 ```
-src/main.js              the entry point: settings, then `// @include` lines for the rest
-src/shared.js            rules the app and the widget both use (money, colours, budgets)
-src/storage.js           data.json in iCloud
-src/page.js, styles.css  the web page and its styles
-src/app.js, src/app/     the app inside the page: app.js lists the files in app/
-src/plaid.js             talking to Plaid (Scriptable side)
-src/widget.js            Home Screen and Lock Screen widgets
-src/run.js               starts the widget or the app
-scripts/build.js         puts src/ together into dist/Envelope Budget.js, without comments
+src/script/              the Scriptable side (ES modules)
+  main.js                starts the widget or the app
+  config.js              currency and version
+  storage.js             data.json in iCloud
+  page.js                the web page (styles, data, the page's code)
+  plaid.js               talking to Plaid
+  widget.js              Home Screen and Lock Screen widgets
+src/page/                the app inside the web view: main.js loads the rest
+  styles.css             its styles
+src/shared/              used by both sides
+  rules.js               money, colours, budgets: rules the app and widget share
+  types.d.ts             the shape of data.json (for the type checker)
+scripts/build.js         bundles src/ with esbuild into dist/Envelope Budget.js
+scripts/strip-comments.js   takes comments out of dist/
 dist/Envelope Budget.js  the one file Scriptable needs
 test/harness.js          Scriptable stand-ins + Playwright helpers
 test/fixtures.js         sample data and the fixed date

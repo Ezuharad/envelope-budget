@@ -1,0 +1,128 @@
+// Envelope Budget for Scriptable (web UI + widget + Plaid)
+//
+// Copy dist/Envelope Budget.js into Scriptable. It's built from the files in
+// src/ (npm run build), starting here (the Scriptable side) and at
+// src/page/main.js (the app inside the web view).
+//
+// Settings (gear on the title line of every tab)
+//   • Envelopes and widgets show: Money Left (bars full on the 1st,
+//     shrinking) or Money Spent (bars and amounts).
+//   • Banks: each bank with its accounts. Tap one to turn off importing
+//     (it stays connected), reconnect, or disconnect.
+//   • Plaid Keys: your Production client ID + secret.
+//   • Remembered Merchants: charges from these skip the Inbox and go straight
+//     into their envelope (or the Trash). Search, tap to change, swipe left
+//     to delete, or add one before its first charge arrives.
+//   • Request With: a username for Venmo, Cash App or PayPal, one in use.
+//   • The version is at the bottom.
+//
+// Envelopes tab
+//   • Tap New Envelope under the list to add one.
+//   • Tap an envelope to log an expense (or refund) with a title and note.
+//   • Hold an envelope until the list jiggles, then drag to reorder.
+//     In jiggle mode tap ⊖ to delete, tap a card to rename / change budget
+//     / pick a color,
+//     tap Done (or empty space) to finish.
+//   • Balances only count this month's expenses, so envelopes reset on the 1st.
+// History tab
+//   • Browse months. The Line chart covers every envelope: the line is
+//     what's left overall, and the colored bands above it show which
+//     envelopes the money went to. Drag a finger across it to scrub.
+//   • Switch the chart card to Calendar to see each day's spending by
+//     envelope (bigger dot = more spent; a ring = a refund); tap a day for
+//     its breakdown.
+//   • Breakdown shows the month's merchants as areas sized by spending,
+//     coloured by envelope. Untitled expenses and merchants too small to
+//     label go into each envelope's Misc. Tap an area for its expenses.
+//   • The envelope list under the chart filters it: tap one to show only
+//     that envelope, tap more to add them, tap a picked one to drop it.
+//   • While you drag across the Line chart (or tap a day or area) the readout
+//     under the chart shows it.
+//   • Tap an envelope for its own chart and expenses. Tap an expense to edit
+//     it (amount, title, note, date, envelope); swipe left to delete.
+// Expenses tab (the red count is charges waiting in the Inbox)
+//   • Inbox: charges imported through Plaid (Settings → Plaid Keys, then
+//     connect your card). New ones arrive each time the app opens, or pull
+//     down to sync. Tap one to put it in an envelope or the Trash; "Always do
+//     this" makes it the rule for that merchant. Swipe left to delete one.
+//   • Archive: every expense and move, newest first, by month. Tap to edit,
+//     swipe left to delete, swipe right for a refund (filled in, to approve)
+//     or, very far right, a payment request with the app from Settings
+//     (Inbox charges get the request too). Under each title: the date, and icons for
+//     imported (card), added by hand (pencil) and pending (clock; pending
+//     ones are in italics).
+//   • Trash (the can): anything deleted, kept 30 days. Swipe left to restore;
+//     tap for more, including Delete Permanently.
+//   • Search looks through all three; closer and newer matches come first.
+//   • Keys and bank tokens are stored in the Keychain, not in data.json.
+//
+// Widget
+//   • Add a Scriptable widget to your Home Screen (or Lock Screen), long-press
+//     it → Edit Widget → Script: pick this script. Tap it to open the app.
+//   • Parameter: an envelope's name to show only that envelope.
+//   • Shows the days left in the month, a red count of charges waiting in
+//     the Inbox, and a ⚠ when a bank needs you to sign in again.
+//
+// Data: iCloud Drive/Scriptable/EnvelopeBudget/data.json (v1/v2 files load fine;
+// envelopes gain a "color", expenses gain a "title").
+// A copy of the previous file is kept as data-backup.json on every launch.
+
+import { buildHTML } from "./page.js";
+import { PLAID } from "./plaid.js";
+import { PATH, fm, loadData } from "./storage.js";
+import { buildWidget } from "./widget.js";
+
+// To preview the widget from inside the app, set this to "small", "medium",
+// "large", "accessoryInline", "accessoryCircular" or "accessoryRectangular".
+const WIDGET_PREVIEW = null;
+
+if (config.runsInWidget || WIDGET_PREVIEW) {
+  const data = await loadData(false);
+  const family = config.widgetFamily || WIDGET_PREVIEW;
+  const widget = buildWidget(data, family, args.widgetParameter);
+  if (config.runsInWidget) Script.setWidget(widget);
+  else await widget["present" + family[0].toUpperCase() + family.slice(1)]();
+  Script.complete();
+} else {
+  const data = await loadData();
+  const wv = new WebView();
+  await wv.loadHTML(buildHTML(data));
+  let open = true;
+  const closed = wv.present(true).then(() => { open = false; });
+
+  // The page hands us messages by calling the `completion` callback of a
+  // pending evaluateJavaScript call; we immediately wait for the next one.
+  (async () => {
+    // Give the web view time to appear before starting the save listener;
+    // starting it immediately left the screen black.
+    await new Promise(r => Timer.schedule(800, false, () => r(null)));
+    while (open) {
+      let msg;
+      try { msg = await wv.evaluateJavaScript("__wait()", true); }
+      catch (e) { break; }
+      if (!msg) continue;
+      let m;
+      try { m = JSON.parse(msg); } catch (e) { console.error(e); continue; }
+      if (m.type === "save") {
+        try { fm.writeString(PATH, JSON.stringify(m.data)); } catch (e) { console.error(e); }
+      } else if (m.type === "share") {
+        try { await ShareSheet.present([m.text]); } catch (e) { console.error(e); }
+      } else if (m.type === "copy") {
+        try { Pasteboard.copy(m.text); } catch (e) { console.error(e); }
+      } else if (m.type === "plaid") {
+        let reply;
+        try { reply = { id: m.id, ok: true, result: await PLAID.handle(m.op, m.args || {}) }; }
+        catch (e) {
+          const err = e && e.error_code ? { error_code: e.error_code, error_message: e.display_message || e.error_message }
+            : { error_code: "SCRIPT", error_message: String((e && e.message) || e) };
+          reply = { id: m.id, ok: false, error: err };
+        }
+        try { await wv.evaluateJavaScript(`__plaidReply(${JSON.stringify(reply).replace(/</g, "\\u003c")})`, false); }
+        catch (e) { console.error(e); }
+      }
+    }
+  })();
+
+  await closed;
+  Script.complete();
+}

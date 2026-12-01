@@ -4,12 +4,16 @@
   "description": "Envelope budgeting app for Scriptable (iOS), with a home screen widget and Plaid bank import.",
   "scripts": {
     "build": "node scripts/build.js",
-    "pretest": "node scripts/build.js",
+    "typecheck": "tsc -p src/page && tsc -p src/script",
+    "pretest": "npm run build && npm run typecheck",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "mock": "node mock/server.js",
     "screenshots": "node scripts/screenshots.js"
   },
   "devDependencies": {
-    "playwright": "^1.49.0"
+    "@types/scriptable-ios": "^1.7.9",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.49.0",
+    "typescript": "^5.9.3"
   }
 }

@@ -12,13 +12,14 @@ const { chromium } = require("playwright");
 const { FIXED_NOW } = require("./fixtures");
 const { createFakePlaid } = require("./fakePlaid");
 
-const { assemble, ENTRY } = require("../scripts/build");
+const { bundle, SCRIPT_ENTRY } = require("../scripts/build");
 
-// The app as the tests run it: src/ put together (with comments), or a built
-// copy such as dist/Envelope Budget.js.
-const SCRIPT_PATH = ENTRY;
+// The app as the tests run it: bundled fresh from src/ (with comments), or a
+// built copy such as dist/Envelope Budget.js.
+const SCRIPT_PATH = SCRIPT_ENTRY;
 const DIST_PATH = path.join(__dirname, "..", "dist", "Envelope Budget.js");   // the same without comments
-const readScript = script => script === SCRIPT_PATH ? assemble().code : fs.readFileSync(script, "utf8");
+let fresh = null;
+const readScript = script => script === SCRIPT_PATH ? (fresh = fresh || bundle().code) : fs.readFileSync(script, "utf8");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
