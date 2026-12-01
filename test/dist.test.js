@@ -1,10 +1,10 @@
-// dist/Envelope Budget.js (the copy to paste into Scriptable) is the app
-// without comments: it must be up to date and behave exactly like the source.
+// dist/Envelope Budget.js (the copy to paste into Scriptable) is src/ put
+// together without comments: it must be up to date and behave exactly like the source.
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const { launchBrowser, openApp, buildWidget, sleep, SCRIPT_PATH, DIST_PATH } = require("./harness");
+const { launchBrowser, openApp, buildWidget, sleep, SCRIPT_PATH, DIST_PATH, readScript } = require("./harness");
 const { makeData } = require("./fixtures");
 const { build } = require("../scripts/build");
 
@@ -16,7 +16,7 @@ test("dist: up to date with the source, and has no comments", () => {
   const dist = fs.readFileSync(DIST_PATH, "utf8");
   assert.equal(dist, build(), "run npm run build");
   assert.ok(!/^\s*\/\/(?! icon-)/m.test(dist), "no comment lines");
-  assert.ok(dist.length < fs.readFileSync(SCRIPT_PATH, "utf8").length);
+  assert.ok(dist.length < readScript(SCRIPT_PATH).length);
 });
 
 // Every screen's HTML, from the given copy of the app.

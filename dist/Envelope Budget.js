@@ -1,7 +1,52 @@
 // icon-color: green; icon-glyph: envelope;
 
 const CURRENCY = "$";
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const pad = n => String(n).padStart(2, "0");
+const keyOf = (y, m) => `${y}-${pad(m + 1)}`;
+const commas = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+function money(c, whole, cur) {
+  const a = Math.abs(c) / 100;
+  return (c < 0 ? "-" : "") + cur + commas(whole ? String(Math.round(a)) : a.toFixed(2));
+}
+
+function paceFrac(y, m) {
+  const n = new Date(), ny = n.getFullYear(), nm = n.getMonth();
+  if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
+  return y < ny || (y === ny && m < nm) ? 1 : 0;
+}
+const tone = (left, budget, y, m) => left < 0 ? "red"
+  : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
+
+function netMoved(moves, id, y, m, skipId) {
+  let n = 0;
+  for (const v of moves || []) {
+    if (v.id === skipId) continue;
+    const d = new Date(v.ts);
+    if (d.getFullYear() !== y || d.getMonth() !== m) continue;
+    if (v.to === id) n += v.cents;
+    if (v.from === id) n -= v.cents;
+  }
+  return n;
+}
+function snapshotBudget(d, env, y, m) {
+  const snap = (d.budgets || {})[keyOf(y, m)];
+  return snap && env.id in snap ? snap[env.id] : env.budget;
+}
+const monthBudget = (d, env, y, m) => snapshotBudget(d, env, y, m) + netMoved(d.moves, env.id, y, m);
+
+const showsSpent = d => (d.settings || {}).bars === "spent";
+function barFrac(spent, budget, spentMode) {
+  const f = spentMode ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)
+    : budget > 0 ? (budget - spent) / budget : 0;
+  return Math.max(0, Math.min(1, f));
+}
+
+const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
+  "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
 
 let fm;
 try { fm = FileManager.iCloud(); fm.documentsDirectory(); }
@@ -337,7 +382,6 @@ function app(DATA, CUR, VER) {
   data.bank.rules = data.bank.rules || {};
   data.bank.ruleNames = data.bank.ruleNames || {};
   data.settings = data.settings || {};
-
   let waiter = null;
   const outq = [];
   window.__wait = function () {
@@ -366,23 +410,60 @@ function app(DATA, CUR, VER) {
     r.ok ? c.resolve(r.result) : c.reject(r.error);
   };
 
-  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const pad = n => String(n).padStart(2, "0");
+const keyOf = (y, m) => `${y}-${pad(m + 1)}`;
+const commas = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+function money(c, whole, cur) {
+  const a = Math.abs(c) / 100;
+  return (c < 0 ? "-" : "") + cur + commas(whole ? String(Math.round(a)) : a.toFixed(2));
+}
+
+function paceFrac(y, m) {
+  const n = new Date(), ny = n.getFullYear(), nm = n.getMonth();
+  if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
+  return y < ny || (y === ny && m < nm) ? 1 : 0;
+}
+const tone = (left, budget, y, m) => left < 0 ? "red"
+  : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
+
+function netMoved(moves, id, y, m, skipId) {
+  let n = 0;
+  for (const v of moves || []) {
+    if (v.id === skipId) continue;
+    const d = new Date(v.ts);
+    if (d.getFullYear() !== y || d.getMonth() !== m) continue;
+    if (v.to === id) n += v.cents;
+    if (v.from === id) n -= v.cents;
+  }
+  return n;
+}
+function snapshotBudget(d, env, y, m) {
+  const snap = (d.budgets || {})[keyOf(y, m)];
+  return snap && env.id in snap ? snap[env.id] : env.budget;
+}
+const monthBudget = (d, env, y, m) => snapshotBudget(d, env, y, m) + netMoved(d.moves, env.id, y, m);
+
+const showsSpent = d => (d.settings || {}).bars === "spent";
+function barFrac(spent, budget, spentMode) {
+  const f = spentMode ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)
+    : budget > 0 ? (budget - spent) / budget : 0;
+  return Math.max(0, Math.min(1, f));
+}
+
+const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
+  "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const pad = n => String(n).padStart(2, "0");
-  const keyOf = (y, m) => `${y}-${pad(m + 1)}`;
   const nowYM = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; };
   const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
   const isCur = (y, m) => { const n = nowYM(); return n.y === y && n.m === m; };
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-  const commas = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const sum = a => a.reduce((t, x) => t + x.cents, 0);
   const $ = (s, r = document) => r.querySelector(s);
 
-  function fmt(c, whole) {
-    const a = Math.abs(c) / 100;
-    return (c < 0 ? "-" : "") + CUR + commas(whole ? String(Math.round(a)) : a.toFixed(2));
-  }
+  const fmt = (c, whole) => money(c, whole, CUR);
   function parseCents(s) {
     s = String(s || "").replace(/[^0-9.,]/g, "");
     const dec = s.match(/[.,](\d{1,2})$/);
@@ -390,14 +471,6 @@ function app(DATA, CUR, VER) {
     const n = parseFloat(s);
     return isNaN(n) ? null : Math.round(n * 100);
   }
-  function paceFrac(y, m) {
-    const n = new Date(), ny = n.getFullYear(), nm = n.getMonth();
-    if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
-    return y < ny || (y === ny && m < nm) ? 1 : 0;
-  }
-  const tone = (left, budget, y, m) => left < 0 ? "red"
-    : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
-
   const I = {
     grip: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     env: '<svg viewBox="0 0 28 28"><rect x="3.5" y="6.5" width="21" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 8.5l9.5 6.5 9.5-6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
@@ -427,7 +500,6 @@ function app(DATA, CUR, VER) {
     right: '<svg viewBox="0 0 11 19"><path d="M1.5 1.5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     disc: '<svg viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
-
   const COLORS = ["blue", "green", "orange", "purple", "pink", "teal", "yellow", "indigo", "brown", "mint", "red", "gray"];
   const col = e => `var(--c-${COLORS.includes(e.color) ? e.color : "gray"})`;
   const dot = e => `<span class="dot" style="background:${col(e)}"></span>`;
@@ -453,22 +525,7 @@ function app(DATA, CUR, VER) {
     const { y, m } = nowYM();
     (data.budgets[keyOf(y, m)] || (data.budgets[keyOf(y, m)] = {}))[id] = cents;
   }
-  function baseBudgetFor(env, y, m) {
-    const snap = data.budgets[keyOf(y, m)];
-    return snap && env.id in snap ? snap[env.id] : env.budget;
-  }
-  function movesNet(id, y, m, skipId) {
-    let n = 0;
-    for (const v of data.moves) {
-      if (v.id === skipId) continue;
-      const d = new Date(v.ts);
-      if (d.getFullYear() !== y || d.getMonth() !== m) continue;
-      if (v.to === id) n += v.cents;
-      if (v.from === id) n -= v.cents;
-    }
-    return n;
-  }
-  const budgetFor = (env, y, m) => baseBudgetFor(env, y, m) + movesNet(env.id, y, m);
+  const budgetFor = (env, y, m) => monthBudget(data, env, y, m);
   function expensesFor(id, y, m) {
     return data.expenses.filter(x => {
       const d = new Date(x.ts);
@@ -479,7 +536,6 @@ function app(DATA, CUR, VER) {
     const snap = data.budgets[keyOf(y, m)] || {};
     return data.envelopes.filter(e => (e.id in snap) || expensesFor(e.id, y, m).length || (isCur(y, m) && !e.deleted));
   }
-
   const PAY = {
     venmo: { name: "Venmo", color: "#008CFF", mark: "V", hint: "@username",
       link: (u, c, note) => `https://venmo.com/${encodeURIComponent(u.replace(/^@/, ""))}?txn=pay&amount=${(c / 100).toFixed(2)}&note=${encodeURIComponent(note).replace(/%20/g, "+")}` },
@@ -519,16 +575,11 @@ function app(DATA, CUR, VER) {
       `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}"><span class="ico">${I.list}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Expenses</span></button>`;
   }
 
-  const barsSpent = () => data.settings.bars === "spent";
+  const barsSpent = () => showsSpent(data);
   function meter(spent, budget, t) {
-    if (barsSpent()) {
-      const pct = budget > 0 ? Math.max(0, Math.min(100, spent / budget * 100)) : spent > 0 ? 100 : 0;
-      return `<div class="meter"><i class="${t}" style="width:${pct}%"></i></div>`;
-    }
-    const pct = budget > 0 ? Math.max(0, Math.min(100, (budget - spent) / budget * 100)) : 0;
-    return `<div class="meter${spent > budget ? " over" : ""}"><i class="${t}" style="width:${pct}%"></i></div>`;
+    const pct = barFrac(spent, budget, barsSpent()) * 100;
+    return `<div class="meter${!barsSpent() && spent > budget ? " over" : ""}"><i class="${t}" style="width:${pct}%"></i></div>`;
   }
-
   function envHTML() {
     const { y, m } = nowYM();
     const rows = active().map(e => {
@@ -561,7 +612,6 @@ function app(DATA, CUR, VER) {
       <button class="add-btn" data-act="add">New Envelope</button>
 `;
   }
-
   function histHTML() {
     const { y, m } = state.hist;
     const n = nowYM(), atNow = y === n.y && m === n.m;
@@ -597,7 +647,6 @@ function app(DATA, CUR, VER) {
       </div>
       <div id="daylist"></div>` : `<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
   }
-
   const ico = (svg, label) => `<i class="mi" role="img" aria-label="${label}">${svg}</i>`;
   function metaLine({ env, imported, pending, ts, where }) {
     const d = new Date(ts);
@@ -641,7 +690,6 @@ function app(DATA, CUR, VER) {
         <div class="amt moved">${fmt(v.cents)}</div>
       </div></div>`;
   }
-
   const expView = () => state.expView || (bank.inbox.length ? "inbox" : "archive");
   function expensesHTML() {
     const v = expView(), n = bank.inbox.length, q = state.archQuery.trim();
@@ -688,7 +736,6 @@ function app(DATA, CUR, VER) {
       : it.k === "m" ? moveRow(it.x, it.where === "trash" ? "trash" : "", it.where === "trash" ? "trash" : undefined)
       : expRow(it.x, true, it.where === "trash" ? "trash" : "", it.where === "trash" ? "trash" : undefined)).join("")}</div>`;
   }
-
   function lev(a, b) {
     const m = a.length, n = b.length;
     let prev = Array.from({ length: n + 1 }, (_, j) => j);
@@ -747,7 +794,6 @@ function app(DATA, CUR, VER) {
     $("#archList").innerHTML = expListHTML();
   });
   document.addEventListener("keydown", e => { if (e.target.id === "q" && e.key === "Enter") e.target.blur(); });
-
   function drawChart(box, { y, m, budget, rem, bands = [], color, onDay }) {
     const W = box.clientWidth || 315, H = 190;
     const days = daysIn(y, m), last = rem.length - 1;
@@ -1027,8 +1073,6 @@ function app(DATA, CUR, VER) {
   const dateTs = s => { const [Y, M, D] = s.split("-").map(Number); return new Date(Y, M - 1, D, 12).getTime(); };
   const bankItem = id => bank.items.find(i => i.item_id === id);
   const plaidMsg = e => (e && e.error_message) || "Something went wrong talking to Plaid.";
-  const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
-    "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
   const ago = ts => {
     if (!ts) return "never";
     const s = Math.round((Date.now() - ts) / 1000);
@@ -1164,6 +1208,16 @@ function app(DATA, CUR, VER) {
     catch (e) { toast(plaidMsg(e)); }
   }
 
+  async function initBank() {
+    try {
+      const s = await plaid("status", {});
+      bankState.configured = s.configured;
+      for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
+    } catch (e) {}
+    bankState.ready = true;
+    if (state.tab === "arch") render(); else renderTabbar();
+    syncBank(false);
+  }
   function inboxListHTML() {
     if (!bankState.ready) return `<div class="empty">Loading…</div>`;
     if (!bankState.configured) return `<div class="empty">${I.bank}<b>Import from your bank</b>
@@ -1203,54 +1257,6 @@ function app(DATA, CUR, VER) {
     return byMonth(data.trash, t => t.type === "charge" ? chargeRow(t.item, "trash") : t.type === "move" ? moveRow(t.item, "trash") : expRow(t.item, true, "trash"), trashTs);
   }
 
-  const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
-  function bankStatus(it) {
-    if (it.disabled) return { text: "Not importing", bad: false };
-    if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
-    return { text: `Synced ${ago(it.lastSync)}`, bad: false };
-  }
-  function banksHTML() {
-    return bank.items.map(it => {
-      const st = bankStatus(it);
-      return `<div class="group bank-card${it.disabled ? " paused" : ""}">
-        <button class="conn" data-act="bank" data-id="${it.item_id}"><span class="bank-ico">${I.bank}</span>
-          <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
-          <span class="disclosure">${I.disc}</span></button>
-        ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
-          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(a.name)}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
-          <span class="disclosure">${I.disc}</span></button>`).join("")}
-      </div>`;
-    }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
-  }
-
-  function bankSheet(id) {
-    const it = bankItem(id); if (!it) return;
-    const st = bankStatus(it), bad = !it.disabled && it.error && needsLogin(it.error.error_code);
-    const [, sm, sd] = (it.since || "").split("-").map(Number);
-    const waiting = acc => bank.inbox.filter(x => x.item_id === id && x.account_id === acc).length;
-    const { sheet, close } = openSheet(`
-      <div class="sheet-head"><span></span><div class="sheet-title">${esc(it.name)}</div><button class="link bold" id="done">Done</button></div>
-      <div class="group"><div class="conn"><span class="bank-ico">${I.bank}</span><div class="main">
-        <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
-        ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
-      <div class="form-title">Accounts</div>
-      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
-        <div class="acct-name">${esc(a.name)}</div>
-        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
-        || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
-      <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
-      ${bad ? `<button class="add-btn" id="reconnect">Reconnect</button>` : ""}
-      <button class="danger-btn" id="unlink" style="margin-top:14px">Disconnect</button>`);
-    $("#done", sheet).onclick = close;
-    $("#on", sheet).onchange = e => {
-      if (e.target.checked) delete it.disabled; else it.disabled = true;
-      save(); render();
-      if (!it.disabled) syncBank(false);
-    };
-    if (bad) $("#reconnect", sheet).onclick = () => { close(); connectBank(id); };
-    $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
-  }
-
   function sortListHTML() {
     const broken = bank.items.filter(it => !it.disabled && it.error && needsLogin(it.error.error_code));
     const warn = broken.length ? `<div class="banner">
@@ -1258,22 +1264,6 @@ function app(DATA, CUR, VER) {
         <button class="pill small" data-act="bankreconnect" data-id="${broken[0].item_id}">Reconnect</button></div>` : "";
     if (!bank.inbox.length) return warn + `<div class="empty" style="padding:28px 20px">${I.check}<b>All caught up</b></div>`;
     return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
-  }
-
-  function confirmUnlink(id) {
-    const it = bankItem(id); if (!it) return;
-    const { sheet, close } = openSheet(`
-      <div class="as-group"><div class="as-msg"><b>Disconnect ${esc(it.name)}?</b>Charges already sorted stay in your envelopes. Plaid's free plan won't give this connection slot back.</div>
-      <button class="as-btn danger" id="yes">Disconnect</button></div>
-      <button class="as-btn cancel" id="no">Cancel</button>`, "as");
-    $("#no", sheet).onclick = close;
-    $("#yes", sheet).onclick = async () => {
-      close();
-      try { await plaid("remove", { itemId: id }); } catch (e) {}
-      bank.items = bank.items.filter(i => i.item_id !== id);
-      bank.inbox = bank.inbox.filter(x => x.item_id !== id);
-      save(); render(); toast("Disconnected");
-    };
   }
 
   (function pullToRefresh() {
@@ -1361,7 +1351,69 @@ function app(DATA, CUR, VER) {
       toast(`Moved to Trash${extra ? ` (+${extra} more)` : ""}`);
     };
   }
+  const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
+  function bankStatus(it) {
+    if (it.disabled) return { text: "Not importing", bad: false };
+    if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
+    return { text: `Synced ${ago(it.lastSync)}`, bad: false };
+  }
+  function banksHTML() {
+    return bank.items.map(it => {
+      const st = bankStatus(it);
+      return `<div class="group bank-card${it.disabled ? " paused" : ""}">
+        <button class="conn" data-act="bank" data-id="${it.item_id}"><span class="bank-ico">${I.bank}</span>
+          <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
+          <span class="disclosure">${I.disc}</span></button>
+        ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(a.name)}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
+          <span class="disclosure">${I.disc}</span></button>`).join("")}
+      </div>`;
+    }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
+  }
 
+  function bankSheet(id) {
+    const it = bankItem(id); if (!it) return;
+    const st = bankStatus(it), bad = !it.disabled && it.error && needsLogin(it.error.error_code);
+    const [, sm, sd] = (it.since || "").split("-").map(Number);
+    const waiting = acc => bank.inbox.filter(x => x.item_id === id && x.account_id === acc).length;
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">${esc(it.name)}</div><button class="link bold" id="done">Done</button></div>
+      <div class="group"><div class="conn"><span class="bank-ico">${I.bank}</span><div class="main">
+        <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
+        ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
+      <div class="form-title">Accounts</div>
+      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
+        <div class="acct-name">${esc(a.name)}</div>
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
+        || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
+      <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
+      ${bad ? `<button class="add-btn" id="reconnect">Reconnect</button>` : ""}
+      <button class="danger-btn" id="unlink" style="margin-top:14px">Disconnect</button>`);
+    $("#done", sheet).onclick = close;
+    $("#on", sheet).onchange = e => {
+      if (e.target.checked) delete it.disabled; else it.disabled = true;
+      save(); render();
+      if (!it.disabled) syncBank(false);
+    };
+    if (bad) $("#reconnect", sheet).onclick = () => { close(); connectBank(id); };
+    $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
+  }
+
+  function confirmUnlink(id) {
+    const it = bankItem(id); if (!it) return;
+    const { sheet, close } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>Disconnect ${esc(it.name)}?</b>Charges already sorted stay in your envelopes. Plaid's free plan won't give this connection slot back.</div>
+      <button class="as-btn danger" id="yes">Disconnect</button></div>
+      <button class="as-btn cancel" id="no">Cancel</button>`, "as");
+    $("#no", sheet).onclick = close;
+    $("#yes", sheet).onclick = async () => {
+      close();
+      try { await plaid("remove", { itemId: id }); } catch (e) {}
+      bank.items = bank.items.filter(i => i.item_id !== id);
+      bank.inbox = bank.inbox.filter(x => x.item_id !== id);
+      save(); render(); toast("Disconnected");
+    };
+  }
   function settingsSheet() {
     const nRules = () => Object.keys(bank.rules).length || "";
     const { sheet, close, live } = openSheet(`
@@ -1526,7 +1578,6 @@ function app(DATA, CUR, VER) {
       } catch (err) { toast(plaidMsg(err)); saveBtn.disabled = false; saveBtn.textContent = "Save"; }
     };
   }
-
   const ruleName = k => bank.ruleNames[k] || k;
   const ruleDest = k => bank.rules[k] === "trash" ? "trash" : envById(bank.rules[k]);
   const ruleOrder = k => {
@@ -1635,17 +1686,6 @@ function app(DATA, CUR, VER) {
     if (editing) $("#forget", sheet).onclick = () => { close(); forgetRule(k); };
   }
 
-  async function initBank() {
-    try {
-      const s = await plaid("status", {});
-      bankState.configured = s.configured;
-      for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
-    } catch (e) {}
-    bankState.ready = true;
-    if (state.tab === "arch") render(); else renderTabbar();
-    syncBank(false);
-  }
-
   function setEdit(on) {
     if (state.edit === on) return;
     state.edit = on;
@@ -1708,7 +1748,6 @@ function app(DATA, CUR, VER) {
     if (!el) { if (state.edit) setEdit(false); return; }
     actions[el.dataset.act] && actions[el.dataset.act](el.dataset.id, el);
   }, true);
-
   let drag = null;
   document.addEventListener("touchstart", e => {
     if (e.touches.length > 1) { cancelPress(); return; }
@@ -1804,7 +1843,6 @@ function app(DATA, CUR, VER) {
     }
     drag = null;
   }
-
   let sw = null, openSwipe = null;
   const SW_OPEN = -88;
   function swipeIcon(el, x) {
@@ -1907,7 +1945,6 @@ function app(DATA, CUR, VER) {
     else if (k === "rule") forgetRule(id);
     else deleteExpense(id);
   }
-
   function collapseRow(kind, id, then) {
     removeRow(document.querySelector(`.swipe[data-kind="${kind}"][data-id="${CSS.escape(id)}"]`), then);
   }
@@ -2071,7 +2108,6 @@ function app(DATA, CUR, VER) {
     requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
     setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, 1600);
   }
-
   function expenseSheet(id, ex, mv, preset) {
     const editing = !!(ex || mv), rec = ex || mv;
     let kind = mv ? "move" : ex && ex.cents < 0 ? "refund" : preset ? preset.kind : "expense";
@@ -2088,7 +2124,7 @@ function app(DATA, CUR, VER) {
     const leftFor = eid => {
       const env = envById(eid); if (!env) return 0;
       const [Y, M] = ($("#date", sheet)?.value || origDate).split("-").map(Number);
-      return baseBudgetFor(env, Y, M - 1) + movesNet(eid, Y, M - 1, mv && mv.id)
+      return snapshotBudget(data, env, Y, M - 1) + netMoved(data.moves, eid, Y, M - 1, mv && mv.id)
         - sum(expensesFor(eid, Y, M - 1).filter(x => !ex || x.id !== ex.id));
     };
     const opts = sel => livePick.map(e => `<option value="${e.id}"${e.id === sel ? " selected" : ""}>${esc(e.name)}${e.deleted ? " (deleted)" : ""}</option>`).join("");
@@ -2184,7 +2220,6 @@ function app(DATA, CUR, VER) {
       toast(ex ? "Saved" : `${kind === "refund" ? "Refunded" : "Spent"} ${fmt(c)} · ${title || envById(envId).name}`);
     };
   }
-
   function envelopeSheet(id) {
     const env = id ? envById(id) : null;
     let color = env ? env.color : nextColor();
@@ -2394,28 +2429,15 @@ const WC = {
   fill: dyn("#E5E5EA", "#3A3A3C"), green: dyn("#34C759", "#30D158"), orange: dyn("#FF9500", "#FF9F0A"),
   red: dyn("#FF3B30", "#FF453A"),
 };
-const W_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-
-function wFmt(c, whole) {
-  const a = Math.abs(c) / 100;
-  const s = (whole ? String(Math.round(a)) : a.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return (c < 0 ? "-" : "") + CURRENCY + s;
-}
-const wPace = () => { const n = new Date(); return n.getDate() / new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(); };
-const wTone = (left, budget) => left < 0 ? WC.red : (budget > 0 && (budget - left) / budget > wPace() + 1e-9 ? WC.orange : WC.green);
+const wFmt = (c, whole) => money(c, whole, CURRENCY);
+const wTone = (left, budget) => WC[tone(left, budget)];
 const wEnvColor = e => { const p = PALETTE[e.color] || PALETTE.gray; return dyn(p[0], p[1]); };
 
 function monthSummary(d) {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-  const key = `${y}-${String(m + 1).padStart(2, "0")}`, snap = (d.budgets || {})[key] || {};
   const mine = (d.expenses || []).filter(x => { const t = new Date(x.ts); return t.getFullYear() === y && t.getMonth() === m; });
-  const moved = id => (d.moves || []).reduce((n, v) => {
-    const t = new Date(v.ts);
-    if (t.getFullYear() !== y || t.getMonth() !== m) return n;
-    return n + (v.to === id ? v.cents : 0) - (v.from === id ? v.cents : 0);
-  }, 0);
   const rows = (d.envelopes || []).filter(e => !e.deleted).map(e => {
-    const budget = (e.id in snap ? snap[e.id] : e.budget) + moved(e.id);
+    const budget = monthBudget(d, e, y, m);
     const exps = mine.filter(x => x.env === e.id).sort((a, b) => b.ts - a.ts);
     const spent = exps.reduce((t, x) => t + x.cents, 0);
     return { e, budget, spent, left: budget - spent, exps };
@@ -2424,14 +2446,12 @@ function monthSummary(d) {
   const daysLeft = new Date(y, m + 1, 0).getDate() - now.getDate() + 1;
   const bank = d.bank || {};
   return {
-    rows, budget, spent, left: budget - spent, month: W_MONTHS[m],
+    rows, budget, spent, left: budget - spent, month: MONTHS[m],
     days: daysLeft === 1 ? "Last day" : `${daysLeft} days left`,
     toSort: (bank.inbox || []).length,
-    signIn: (bank.items || []).some(it => !it.disabled && it.error && W_SIGN_IN.includes(it.error.error_code)),
+    signIn: (bank.items || []).some(it => !it.disabled && it.error && needsLogin(it.error.error_code)),
   };
 }
-const W_SIGN_IN = ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
-  "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"];
 
 function wText(parent, str, size, color, weight = "regular") {
   const t = parent.addText(str);
@@ -2452,8 +2472,7 @@ function wMeter(parent, width, frac, color, over) {
   track.addSpacer();
 }
 let wSpentBars = false;
-const wFrac = (spent, budget) => wSpentBars ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)
-  : budget > 0 ? (budget - spent) / budget : 0;
+const wFrac = (spent, budget) => barFrac(spent, budget, wSpentBars);
 
 const wBadgeW = n => Math.max(17, String(n > 99 ? "99+" : n).length * 7 + 8);
 function wBadge(parent, n) {
@@ -2519,7 +2538,7 @@ function wEnvRow(parent, r, width, withMeter, whole) {
 function wExpRow(parent, x, width) {
   const line = parent.addStack(); line.centerAlignContent(); line.size = new Size(width, 0);
   const t = new Date(x.ts), amt = x.cents < 0 ? "+" + wFmt(-x.cents) : wFmt(x.cents);
-  const date = `${W_MONTHS[t.getMonth()].slice(0, 3)} ${t.getDate()}`;
+  const date = `${MONTHS[t.getMonth()].slice(0, 3)} ${t.getDate()}`;
   const dateW = wAmtW(date, 11);
   const nm = line.addStack(); nm.size = new Size(Math.max(30, width - 6 - 4 - dateW - wAmtW(amt, 12)), 0);
   wText(nm, x.title || (x.cents < 0 ? "Refund" : "Expense"), 12, WC.label); nm.addSpacer();
@@ -2545,7 +2564,7 @@ function buildWidget(d, family, param) {
   w.url = URLScheme.forRunningScript();
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
   const s = monthSummary(d);
-  wSpentBars = (d.settings || {}).bars === "spent";
+  wSpentBars = showsSpent(d);
   const want = (param || "").trim().toLowerCase();
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
   const subject = one

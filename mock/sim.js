@@ -1,4 +1,4 @@
-// Interactive mock of Envelope Budget, running the real src/Envelope Budget.js
+// Interactive mock of Envelope Budget, running the real app from src/
 // in this browser with stand-ins for Scriptable's APIs (like test/harness.js
 // does in Node). The app's page runs in an iframe sized like the iPhone 13
 // mini; widgets are built by the script's own widget code; Plaid is the fake
@@ -68,8 +68,11 @@ function showError(text) {
   $("#banner").hidden = false;
   log(text.split("\n")[0], "err");
 }
+// Where line n of the put-together script is in src/ ("app/bank.js:12").
+let scriptLines = [];
+const srcAt = n => scriptLines[n - 1] ? "src/" + scriptLines[n - 1] : `script line ${n}`;
 // Script errors carry positions in the Function wrapper (2 lines of header).
-const fixStack = s => String(s).replace(/<anonymous>:(\d+)/g, (m, l) => `Envelope Budget.js:${l - 2}`);
+const fixStack = s => String(s).replace(/<anonymous>:(\d+)(?::\d+)?/g, (m, l) => srcAt(l - 2));
 const errText = e => fixStack((e && e.stack) || (e && e.message) || e);
 
 // ------------------------------------------------------------------ plaid
@@ -80,7 +83,10 @@ plaid.onChange(() => renderBanks());
 let scriptSrc = null;
 async function loadScript(force) {
   if (scriptSrc && !force) return scriptSrc;
-  scriptSrc = await (await fetch("/app.js", { cache: "no-store" })).text();
+  const r = await fetch("/app.js", { cache: "no-store" });
+  if (!r.ok) throw new Error(await r.text());
+  scriptSrc = await r.text();
+  try { scriptLines = await (await fetch("/app-lines.json", { cache: "no-store" })).json(); } catch (e) { scriptLines = []; }
   return scriptSrc;
 }
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -94,7 +100,7 @@ async function runScript(env) {
   catch (e) {
     let where = "";
     try { where = (await (await fetch("/check", { cache: "no-store" })).json()).error || ""; } catch (x) {}
-    throw new Error(`Envelope Budget.js doesn't parse: ${e.message}${where ? "\n\n" + where : ""}`);
+    throw new Error(`The app doesn't parse: ${e.message}${where ? "\n\n" + where : ""}`);
   }
   return fn(...PARAMS.map(k => env[k]));
 }
@@ -238,7 +244,7 @@ function transformHTML(html, s) {
 
 window.__simPageError = msg => {
   const s = session;
-  const fixed = s ? String(msg).replace(/about:srcdoc:(\d+)/g, (m, l) => `Envelope Budget.js:${l - s.docAppLine + s.srcAppLine}`) : msg;
+  const fixed = s ? String(msg).replace(/about:srcdoc:(\d+)/g, (m, l) => srcAt(l - s.docAppLine + s.srcAppLine)) : msg;
   showError("Error in the app's page:\n" + fixed);
 };
 
@@ -885,14 +891,15 @@ function bindControls() {
 // Reload when files change (see server.js).
 function liveReload() {
   const es = new EventSource("/events");
-  es.onopen = () => { $("#live").classList.add("on"); $("#live").title = "Connected: reloads when src/Envelope Budget.js changes"; };
+  es.onopen = () => { $("#live").classList.add("on"); $("#live").title = "Connected: reloads when files in src/ change"; };
   es.onerror = () => { $("#live").classList.remove("on"); $("#live").title = "Not connected to the mock server (npm run mock)"; };
   es.onmessage = async e => {
     if (e.data === "mock") return location.reload();
     if (e.data === "script") {
-      await loadScript(true);
+      try { await loadScript(true); }
+      catch (err) { showError("Couldn't load the script: " + err.message); return; }
       $("#banner").hidden = true;
-      log("Envelope Budget.js changed, restarted");
+      log("src/ changed, restarted");
       if (session || settings.running) startApp();
       renderWidgets();
     }

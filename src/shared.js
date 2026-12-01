@@ -1,0 +1,61 @@
+// Rules the app and the widget both follow, so they always agree. This file
+// is included twice: at the top level (for the widget) and inside app() (for
+// the web page), so it can't use anything defined outside it.
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const pad = n => String(n).padStart(2, "0");
+// data.budgets key for a month (m counts from 0): "2026-11".
+const keyOf = (y, m) => `${y}-${pad(m + 1)}`;
+const commas = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+// Cents as money: "-$1,234.56", or whole dollars.
+function money(c, whole, cur) {
+  const a = Math.abs(c) / 100;
+  return (c < 0 ? "-" : "") + cur + commas(whole ? String(Math.round(a)) : a.toFixed(2));
+}
+
+// How much of the month has gone by: today counts as used up. Past months
+// are fully used; future months haven't started. No month = this month.
+function paceFrac(y, m) {
+  const n = new Date(), ny = n.getFullYear(), nm = n.getMonth();
+  if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
+  return y < ny || (y === ny && m < nm) ? 1 : 0;
+}
+// Red once over budget; orange while spending is ahead of an even pace.
+const tone = (left, budget, y, m) => left < 0 ? "red"
+  : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
+
+// Money moved into minus money moved out of envelope `id` in a month (moves
+// only change that month's budgets). skipId leaves one move out.
+function netMoved(moves, id, y, m, skipId) {
+  let n = 0;
+  for (const v of moves || []) {
+    if (v.id === skipId) continue;
+    const d = new Date(v.ts);
+    if (d.getFullYear() !== y || d.getMonth() !== m) continue;
+    if (v.to === id) n += v.cents;
+    if (v.from === id) n -= v.cents;
+  }
+  return n;
+}
+// An envelope's budget for a month before moves: that month's snapshot, or
+// its current budget if the month has none for it.
+function snapshotBudget(d, env, y, m) {
+  const snap = (d.budgets || {})[keyOf(y, m)];
+  return snap && env.id in snap ? snap[env.id] : env.budget;
+}
+// A month's budget for an envelope, including money moved in or out.
+const monthBudget = (d, env, y, m) => snapshotBudget(d, env, y, m) + netMoved(d.moves, env.id, y, m);
+
+// How full a budget bar is, 0–1. Bars show what's left by default (full on
+// the 1st, shrinking); Settings can switch them to what's spent.
+const showsSpent = d => (d.settings || {}).bars === "spent";
+function barFrac(spent, budget, spentMode) {
+  const f = spentMode ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)
+    : budget > 0 ? (budget - spent) / budget : 0;
+  return Math.max(0, Math.min(1, f));
+}
+
+// Plaid errors that mean a bank needs signing in again (or reconnecting).
+const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
+  "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);

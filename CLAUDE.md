@@ -1,22 +1,25 @@
 # Envelope Budget — notes for Claude
 
-A personal envelope budgeting app that runs in **Scriptable** on the owner's iPhone 13 mini. The whole app is one file, `src/Envelope Budget.js`, which the owner copies into Scriptable by hand after each change. See README.md for features and commands.
+A personal envelope budgeting app that runs in **Scriptable** on the owner's iPhone 13 mini. Scriptable needs one file: `dist/Envelope Budget.js`, built from the files in `src/`, which the owner copies into Scriptable by hand after each change. See README.md for features, commands and the file layout.
 
 ## Workflow for every change
 
-1. Edit `src/Envelope Budget.js` (commented). `dist/Envelope Budget.js` is the same without comments, made by `npm run build` (runs before `npm test`; `test/dist.test.js` checks it's current and renders identically). Bump `VERSION` using MAJOR.MINOR.PATCH (from 2.0.0 on): patch for fixes, minor for new features, major for big redesigns or data changes old versions can't read.
+1. Edit the files in `src/` (commented). `dist/Envelope Budget.js` is them put together without comments, made by `npm run build` (runs before `npm test`; `test/dist.test.js` checks it's current and renders identically). Bump `VERSION` (in `src/main.js`) using MAJOR.MINOR.PATCH (from 2.0.0 on): patch for fixes, minor for new features, major for big redesigns or data changes old versions can't read.
 2. `npm test` must pass. Add or update tests in `test/` for new behaviour.
 3. `npm run screenshots` and look at the PNGs for anything visual (both light and dark). The owner may also try changes in the interactive mock (`npm run mock`, see README), which reloads on save.
 4. Tell the owner to paste `dist/Envelope Budget.js` into Scriptable. Keep explanations short and plain; they are not a developer.
 
-## How the file is organised
+## How the source is organised
 
-- **Storage:** iCloud `EnvelopeBudget/data.json`, backup on launch, corrupt files kept aside.
-- **`CSS`:** iOS-style design with light/dark variables (`--bg`, `--card`, `--label`, `--sec`, `--fill`, `--c-<color>` for envelope colors).
-- **`app(DATA, CUR, VER)`:** everything that runs *inside the web view*. It is inlined with `app.toString()`, so it **cannot reference anything outside itself** (no outer constants or helpers). Backslashes inside template strings in the outer code get unescaped once, so double them.
-- **`PLAID`:** runs on the Scriptable side. Plaid keys and access tokens live in `Keychain` under `envbudget.plaid.*`, never in data.json. Production only (Sandbox mode was removed once tested).
-- **Widget (`buildWidget`, `w*` helpers):** native `ListWidget` code; it duplicates a few rules from the app (pace color, moves in budgets, bars mode, `W_SIGN_IN` = the app's `needsLogin` codes), so keep them in step. Widget sizes come from a per-screen table (`widgetBox`); nothing may use fixed widths. Text that could be too wide for a fixed-width row is sized with `wFit` (estimated widths): don't rely on `minimumScaleFactor` there, because iOS may instead centre the text and cut off both ends. "Left to spend" becomes "Left" when the Inbox badge and warning crowd it.
-- **Run section:** widget path, or present the web view and run the message loop.
+`scripts/build.js` starts at `src/main.js` and replaces each `// @include file` line with that file (paths relative to `src/`; included files can include others); `// @include styles.css as CSS` becomes `const CSS = \`…\`;` (the build refuses backslashes, backticks and `${` in it). The tests and the mock run this put-together script (with comments); `assemble().lines` maps its lines back to `src/` files, which the mock uses for error messages. Every file in `src/` must be included (a test checks). A new file goes where it belongs in `main.js` or `app.js`; order matters only for code that runs straight away (`const` values, `addEventListener` calls), not for `function` declarations.
+
+- **`shared.js`:** rules the app and widget must agree on (money format, pace colour `tone`, `monthBudget` with snapshots and moves, `barFrac`, `needsLogin`, `MONTHS`). It's included **twice**, at the top level and inside `app()`, so it must not use anything outside itself. Put any other rule both sides need here instead of copying it.
+- **Storage (`storage.js`):** iCloud `EnvelopeBudget/data.json`, backup on launch, corrupt files kept aside.
+- **`CSS` (`styles.css`):** iOS-style design with light/dark variables (`--bg`, `--card`, `--label`, `--sec`, `--fill`, `--c-<color>` for envelope colors).
+- **`app(DATA, CUR, VER)` (`app.js` + `app/*.js`):** everything that runs *inside the web view*. It is inlined with `app.toString()`, so it **cannot reference anything outside itself** (no outer constants or helpers; `shared.js` is included inside it too). The files in `app/` are its body, indented two spaces, and all share one scope. Backslashes inside template strings in the outer code get unescaped once, so double them.
+- **`PLAID` (`plaid.js`):** runs on the Scriptable side. Plaid keys and access tokens live in `Keychain` under `envbudget.plaid.*`, never in data.json. Production only (Sandbox mode was removed once tested).
+- **Widget (`widget.js`: `buildWidget`, `w*` helpers):** native `ListWidget` code; pace colour, budgets with moves, bars mode and sign-in codes come from `shared.js`. Widget sizes come from a per-screen table (`widgetBox`); nothing may use fixed widths. Text that could be too wide for a fixed-width row is sized with `wFit` (estimated widths): don't rely on `minimumScaleFactor` there, because iOS may instead centre the text and cut off both ends. "Left to spend" becomes "Left" when the Inbox badge and warning crowd it.
+- **Run (`run.js`):** widget path, or present the web view and run the message loop.
 - **Sheets:** `openSheet` returns `{ sheet, close, live }`; `live(fn)` reruns `fn` after every `render()` while the sheet is open. A closing sheet lets touches through.
 - **Mock (`mock/`):** runs the same file in a browser with Scriptable stand-ins (`sim.js`), a scripted fake Plaid (`fake-plaid.js`) and a mouse→touch shim (`page-shim.js`). If the script starts using a new Scriptable API, add a stand-in in `makeEnv` in `mock/sim.js` (and in `test/harness.js`).
 

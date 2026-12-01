@@ -3,8 +3,9 @@
 //   npm run mock            → http://localhost:4173
 //   PORT=5000 npm run mock
 //
-// Serves the mock page (mock/*) and the real app script, and tells open pages
-// to reload when either changes. Listens on this computer only.
+// Serves the mock page (mock/*) and the real app script (src/ put together,
+// as for dist/ but with comments), and tells open pages to reload when either
+// changes. Listens on this computer only.
 
 const http = require("http");
 const vm = require("vm");
@@ -13,7 +14,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const MOCK_DIR = __dirname;
-const SCRIPT = path.join(ROOT, "src", "Envelope Budget.js");
+const { assemble, whereIs, SRC_DIR } = require("../scripts/build");
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4173;   // 0 = any free port
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -38,11 +39,21 @@ const server = http.createServer((req, res) => {
   // Where a syntax error is, for the mock's error message.
   if (p === "/check") {
     let error = null;
-    try { new vm.Script(`(async function () {\n${fs.readFileSync(SCRIPT, "utf8")}\n})`, { filename: "Envelope Budget.js", lineOffset: -1 }); }
-    catch (e) { error = String(e.stack).split("\n").slice(0, 4).join("\n"); }
+    try {
+      const { code, lines } = assemble();
+      try { new vm.Script(`(async function () {\n${code}\n})`, { filename: "app", lineOffset: -1 }); }
+      catch (e) { error = String(e.stack).split("\n").slice(0, 4).join("\n").replace(/^app:(\d+)/, (m, n) => whereIs(lines, Number(n))); }
+    } catch (e) { error = e.message; }
     return send(res, 200, JSON.stringify({ error }), TYPES[".json"]);
   }
-  if (p === "/app.js") return fs.readFile(SCRIPT, "utf8", (e, s) => e ? send(res, 500, String(e)) : send(res, 200, s, TYPES[".js"]));
+  // The script, and where each of its lines is in src/ ("app/bank.js:12"),
+  // for error messages.
+  if (p === "/app.js" || p === "/app-lines.json") {
+    let a;
+    try { a = assemble(); } catch (e) { return send(res, 500, e.message); }
+    return p === "/app.js" ? send(res, 200, a.code, TYPES[".js"])
+      : send(res, 200, JSON.stringify(a.lines.map(l => `${l.file}:${l.line}`)), TYPES[".json"]);
+  }
 
   // Files directly inside mock/ only.
   const name = p === "/" ? "index.html" : p.replace(/^\/mock\//, "");
@@ -68,11 +79,11 @@ function changed(kind) {
     pending = null;
   }, 150);
 }
-fs.watch(path.dirname(SCRIPT), (ev, f) => { if (f === path.basename(SCRIPT)) changed("script"); });
+fs.watch(SRC_DIR, { recursive: true }, (ev, f) => { if (f && !path.basename(f).startsWith(".")) changed("script"); });
 fs.watch(MOCK_DIR, (ev, f) => { if (f && f !== "server.js" && !f.startsWith(".")) changed("mock"); });
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000);
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Envelope Budget mock: http://localhost:${server.address().port}`);
-  console.log("Edits to src/Envelope Budget.js restart the app in the page. Ctrl+C to stop.");
+  console.log("Edits to files in src/ restart the app in the page. Ctrl+C to stop.");
 });

@@ -12,8 +12,13 @@ const { chromium } = require("playwright");
 const { FIXED_NOW } = require("./fixtures");
 const { createFakePlaid } = require("./fakePlaid");
 
-const SCRIPT_PATH = path.join(__dirname, "..", "src", "Envelope Budget.js");
+const { assemble, ENTRY } = require("../scripts/build");
+
+// The app as the tests run it: src/ put together (with comments), or a built
+// copy such as dist/Envelope Budget.js.
+const SCRIPT_PATH = ENTRY;
 const DIST_PATH = path.join(__dirname, "..", "dist", "Envelope Budget.js");   // the same without comments
+const readScript = script => script === SCRIPT_PATH ? assemble().code : fs.readFileSync(script, "utf8");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -124,8 +129,7 @@ function installWidgetMocks() {
 // Returns { page, ctx, errors, toasts, close }.
 async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, script = SCRIPT_PATH } = {}) {
   const ctx = installScriptable({ data, screen, plaid, keychain });
-  const src = fs.readFileSync(script, "utf8");
-  new AsyncFunction(src)().catch(e => ctx.scriptError = e);
+  new AsyncFunction(readScript(script))().catch(e => ctx.scriptError = e);
   while (!ctx.html) await sleep(5);
 
   const page = await browser.newPage({ viewport: screen, deviceScaleFactor: 2, hasTouch: true, colorScheme });
@@ -163,7 +167,7 @@ async function buildWidget({ data, family, parameter, screen = SCREENS.mini, scr
   }
   globalThis.Date = FixedDate;
   try {
-    await new AsyncFunction(fs.readFileSync(script, "utf8"))();
+    await new AsyncFunction(readScript(script))();
   } finally {
     globalThis.Date = RealDate;
   }
@@ -204,4 +208,4 @@ function widgetToHTML(w, family, screenWidth = 375) {
   return node(w);
 }
 
-module.exports = { SCRIPT_PATH, DIST_PATH, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };
+module.exports = { SCRIPT_PATH, DIST_PATH, readScript, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };

@@ -1,18 +1,67 @@
-// Writes dist/Envelope Budget.js: the app without comments, ready to paste
-// into Scriptable. src/Envelope Budget.js stays the commented original.
+// Writes dist/Envelope Budget.js: the one file to paste into Scriptable.
 //
 //   npm run build        (npm test runs it first)
 //
-// Comments are found with a small tokenizer that knows about strings,
-// template literals (including ${…} inside them) and regular expressions, so
-// "//" or "/*" inside any of those is left alone. Scriptable's icon line
-// (icon-color / icon-glyph) is kept at the top.
+// Two steps:
+//
+// 1. assemble(): the app is written as several files in src/, starting from
+//    src/main.js. A line `// @include some/file.js` is replaced by that file
+//    (paths are relative to src/, and included files may include others).
+//    `// @include styles.css as CSS` becomes `const CSS = \`…\`;` with the
+//    file's text. The result is one script, comments and all; the tests and
+//    the mock run it, and `lines` says where each of its lines came from.
+//
+// 2. strip(): the assembled script without comments. Comments are found with
+//    a small tokenizer that knows about strings, template literals (including
+//    ${…} inside them) and regular expressions, so "//" or "/*" inside any of
+//    those is left alone. Scriptable's icon line (icon-color / icon-glyph) is
+//    kept at the top.
 
 const fs = require("fs");
 const path = require("path");
 
-const SRC = path.join(__dirname, "..", "src", "Envelope Budget.js");
+const SRC_DIR = path.join(__dirname, "..", "src");
+const ENTRY = path.join(SRC_DIR, "main.js");
 const OUT = path.join(__dirname, "..", "dist", "Envelope Budget.js");
+
+const INCLUDE = /^\s*\/\/ @include (\S+)(?: as (\w+))?\s*$/;
+
+// The whole app as one script: { code, lines }, where lines[i] is
+// { file, line } (file relative to src/, line counted from 1) for line i + 1
+// of code. `dir` is the source folder (tests use others).
+function assemble(dir = SRC_DIR) {
+  const out = [], lines = [];
+  const add = (text, file, line) => { out.push(text); lines.push({ file, line }); };
+  const rel = f => path.relative(dir, f).split(path.sep).join("/");
+
+  function include(file, stack) {
+    if (stack.includes(file)) throw new Error(`${rel(file)} includes itself (${[...stack, file].map(rel).join(" → ")})`);
+    if (!fs.existsSync(file)) throw new Error(`${rel(stack[stack.length - 1])}: no file src/${rel(file)} to include`);
+    const src = fs.readFileSync(file, "utf8").replace(/\n$/, "").split("\n");
+    src.forEach((text, i) => {
+      const m = text.match(INCLUDE);
+      if (!m) return add(text, rel(file), i + 1);
+      const target = path.join(dir, m[1]);
+      if (!m[2]) return include(target, [...stack, file]);
+      // A text file as a template literal. Backslashes, backticks and "${"
+      // would change meaning there, so they're refused.
+      const body = fs.readFileSync(target, "utf8");
+      const bad = body.match(/\\|`|\$\{/);
+      if (bad) throw new Error(`src/${m[1]}: can't contain ${bad[0]} (it's put in a template literal)`);
+      add(`const ${m[2]} = \``, rel(file), i + 1);
+      body.replace(/\n$/, "").split("\n").forEach((t, j) => add(t, m[1], j + 1));
+      add("`;", rel(file), i + 1);
+    });
+  }
+  include(path.join(dir, "main.js"), []);
+  return { code: out.join("\n") + "\n", lines };
+}
+
+// "file:line" in src/ for a line number of the assembled script.
+function whereIs(lines, n) {
+  const l = lines[n - 1];
+  return l ? `src/${l.file}:${l.line}` : `line ${n}`;
+}
 
 // Ranges [start, end) of every comment in `src`.
 function findComments(src) {
@@ -111,16 +160,15 @@ function strip(src) {
 }
 
 function build() {
-  const src = fs.readFileSync(SRC, "utf8");
-  return strip(src);
+  return strip(assemble().code);
 }
 
 if (require.main === module) {
-  const out = build();
+  const full = assemble().code, out = strip(full);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, out);
   const kb = n => (n / 1024).toFixed(0) + " KB";
-  console.log(`dist/Envelope Budget.js: ${kb(out.length)} (commented original ${kb(fs.statSync(SRC).size)})`);
+  console.log(`dist/Envelope Budget.js: ${kb(out.length)} (with comments ${kb(full.length)})`);
 }
 
-module.exports = { build, strip, findComments, SRC, OUT };
+module.exports = { assemble, whereIs, build, strip, findComments, SRC_DIR, ENTRY, OUT };

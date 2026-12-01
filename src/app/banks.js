@@ -1,0 +1,67 @@
+  // Settings → Banks and a bank's own page.
+  // Settings → Banks: every connection with its accounts under it. Tap either
+  // for the bank's page.
+  const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
+  function bankStatus(it) {
+    if (it.disabled) return { text: "Not importing", bad: false };
+    if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
+    return { text: `Synced ${ago(it.lastSync)}`, bad: false };
+  }
+  function banksHTML() {
+    return bank.items.map(it => {
+      const st = bankStatus(it);
+      return `<div class="group bank-card${it.disabled ? " paused" : ""}">
+        <button class="conn" data-act="bank" data-id="${it.item_id}"><span class="bank-ico">${I.bank}</span>
+          <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
+          <span class="disclosure">${I.disc}</span></button>
+        ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(a.name)}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
+          <span class="disclosure">${I.disc}</span></button>`).join("")}
+      </div>`;
+    }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
+  }
+
+  // One bank: its accounts, importing on/off, reconnect and disconnect.
+  function bankSheet(id) {
+    const it = bankItem(id); if (!it) return;
+    const st = bankStatus(it), bad = !it.disabled && it.error && needsLogin(it.error.error_code);
+    const [, sm, sd] = (it.since || "").split("-").map(Number);
+    const waiting = acc => bank.inbox.filter(x => x.item_id === id && x.account_id === acc).length;
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">${esc(it.name)}</div><button class="link bold" id="done">Done</button></div>
+      <div class="group"><div class="conn"><span class="bank-ico">${I.bank}</span><div class="main">
+        <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
+        ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
+      <div class="form-title">Accounts</div>
+      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
+        <div class="acct-name">${esc(a.name)}</div>
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
+        || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
+      <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
+      ${bad ? `<button class="add-btn" id="reconnect">Reconnect</button>` : ""}
+      <button class="danger-btn" id="unlink" style="margin-top:14px">Disconnect</button>`);
+    $("#done", sheet).onclick = close;
+    $("#on", sheet).onchange = e => {
+      if (e.target.checked) delete it.disabled; else it.disabled = true;
+      save(); render();
+      if (!it.disabled) syncBank(false);
+    };
+    if (bad) $("#reconnect", sheet).onclick = () => { close(); connectBank(id); };
+    $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
+  }
+
+  function confirmUnlink(id) {
+    const it = bankItem(id); if (!it) return;
+    const { sheet, close } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>Disconnect ${esc(it.name)}?</b>Charges already sorted stay in your envelopes. Plaid's free plan won't give this connection slot back.</div>
+      <button class="as-btn danger" id="yes">Disconnect</button></div>
+      <button class="as-btn cancel" id="no">Cancel</button>`, "as");
+    $("#no", sheet).onclick = close;
+    $("#yes", sheet).onclick = async () => {
+      close();
+      try { await plaid("remove", { itemId: id }); } catch (e) {}
+      bank.items = bank.items.filter(i => i.item_id !== id);
+      bank.inbox = bank.inbox.filter(x => x.item_id !== id);
+      save(); render(); toast("Disconnected");
+    };
+  }

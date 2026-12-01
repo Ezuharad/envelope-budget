@@ -10,7 +10,7 @@ An envelope budgeting app for [Scriptable](https://scriptable.app) on iPhone, wi
 
 ## Install on the phone
 
-1. Copy the contents of `dist/Envelope Budget.js` (the app without comments; `src/` has the commented original).
+1. Copy the contents of `dist/Envelope Budget.js` (the whole app in one file, built from `src/`; also attached to each release).
 2. In Scriptable, create a new script, paste, and name it **Envelope Budget**.
 3. Tap ▶ to run it.
 
@@ -33,25 +33,34 @@ If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chro
 
 ### Interactive mock
 
-`npm run mock` and open http://localhost:4173 to use the app on your computer: the real `src/Envelope Budget.js` runs in the page with stand-ins for Scriptable, so what you see is what the phone runs.
+`npm run mock` and open http://localhost:4173 to use the app on your computer: the real app from `src/` runs in the page with stand-ins for Scriptable, so what you see is what the phone runs.
 
 - **Phone:** the app at iPhone 13 mini size, with its safe areas and Scriptable's Close button. Mouse drags act as touches (swipe rows, hold to jiggle, pull down to sync, scrub the chart). Switch light/dark, or pretend it's another day.
 - **Widgets:** small, medium, large and the three Lock Screen widgets, drawn from the script's widget code and updated after every save. Type an envelope name as the Parameter.
 - **Fake Plaid:** keys can be anything. Sample data comes with a connected Chase card: earlier charges already sorted, Trader Joe's and Shell remembered, and a few new charges waiting in the Inbox. **Add a connected bank** adds another with a month of charges. To try the sign-in itself, connect from the app's Inbox: a fake Plaid sign-in page opens on the phone. Each bank in the panel can get new charges, refunds and card payments, post pending charges, edit or remove transactions, and fail with sign-in or bank errors. Pull down in the Inbox to sync.
 - **Data:** kept in the browser. Load sample data (with the bank), start empty, download data.json, or open a data.json from the phone.
 
-Saving `src/Envelope Budget.js` restarts the app in the page and keeps your data. Nothing in the mock contacts the internet.
+Saving any file in `src/` restarts the app in the page and keeps your data. Errors name the file and line in `src/`. Nothing in the mock contacts the internet.
 
 The tests run the real script with stand-ins for Scriptable's APIs and drive the app's page in headless Chromium at iPhone 13 mini size (375 × 812). "Today" is fixed to Nov 20, 2026 so results don't change from day to day. Plaid is replaced by a small fake server (`test/fakePlaid.js`).
 
 ## Layout
 
 ```
-src/Envelope Budget.js   the whole app (one file, as Scriptable needs)
+src/main.js              the entry point: settings, then `// @include` lines for the rest
+src/shared.js            rules the app and the widget both use (money, colours, budgets)
+src/storage.js           data.json in iCloud
+src/page.js, styles.css  the web page and its styles
+src/app.js, src/app/     the app inside the page: app.js lists the files in app/
+src/plaid.js             talking to Plaid (Scriptable side)
+src/widget.js            Home Screen and Lock Screen widgets
+src/run.js               starts the widget or the app
+scripts/build.js         puts src/ together into dist/Envelope Budget.js, without comments
+dist/Envelope Budget.js  the one file Scriptable needs
 test/harness.js          Scriptable stand-ins + Playwright helpers
 test/fixtures.js         sample data and the fixed date
 test/fakePlaid.js        fake Plaid API
-test/*.test.js           app, Plaid and widget tests
+test/*.test.js           app, Plaid, widget, build and mock tests
 scripts/screenshots.js   screenshots of every screen, light and dark
 mock/                    interactive mock (server.js, sim.js, fake-plaid.js, …)
 ```
