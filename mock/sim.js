@@ -84,7 +84,7 @@ async function loadScript(force) {
   return scriptSrc;
 }
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const PARAMS = ["FileManager", "Keychain", "Request", "Safari", "Timer", "URLScheme", "Device", "config", "args", "Script",
+const PARAMS = ["FileManager", "Keychain", "Request", "Safari", "ShareSheet", "Pasteboard", "Timer", "URLScheme", "Device", "config", "args", "Script",
   "WebView", "ListWidget", "Color", "Size", "Point", "Font", "SFSymbol", "Date", "console", "log", "logError", "logWarning"];
 
 async function runScript(env) {
@@ -149,6 +149,12 @@ function makeEnv({ session = null, widget = null } = {}) {
         return r;
       }
       async loadString() { return JSON.stringify(await this.loadJSON()); }
+    },
+    // The share sheet shows what would be shared; copying uses this computer's clipboard.
+    ShareSheet: { present: items => showShare(items.join("\n"), session) },
+    Pasteboard: {
+      copy: text => { navigator.clipboard?.writeText(text).catch(() => {}); log(`Copied: ${text}`); },
+      paste: () => "",
     },
     Safari: {
       openInApp: (url) => openSafari(url, session),
@@ -268,6 +274,24 @@ function closeSafari() {
   const s = safari; safari = null;
   $("#safari").hidden = true; $("#safari").innerHTML = "";
   s.resolve();
+}
+
+// Stand-in for iOS's share sheet: the message, with Copy and Done.
+function showShare(text, s) {
+  return new Promise(resolve => {
+    if (!s || s.ended) return resolve({ completed: false });
+    closeSafari();
+    safari = { resolve: () => resolve({ completed: true }) };
+    const box = $("#safari");
+    box.innerHTML = `<div class="saf-bar"><button id="safDone">Done</button><div class="url">Share</div><span style="width:40px"></span></div>
+      <div class="saf-body"><p style="white-space:pre-wrap;word-break:break-all;color:#111;background:#f2f2f7;border-radius:12px;padding:12px">${esc(text)}</p>
+      <button class="big" id="shareCopy">Copy</button>
+      <p style="margin-top:14px;font-size:13px;color:#888">On the phone, this is iOS's share sheet (Messages, Mail…).</p></div>`;
+    box.hidden = false;
+    log(`Share sheet: ${text.replace(/\n/g, " ")}`);
+    $("#safDone").onclick = closeSafari;
+    $("#shareCopy").onclick = () => { navigator.clipboard?.writeText(text).catch(() => {}); log("Copied the shared message"); closeSafari(); };
+  });
 }
 
 function openSafari(url, s) {

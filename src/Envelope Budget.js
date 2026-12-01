@@ -5,13 +5,15 @@
 // comments (npm run build).
 //
 // Settings (gear on the title line of every tab)
-//   • Bars show: Money Left (full on the 1st, shrinking) or Money Spent.
+//   • Envelopes and widgets show: Money Left (bars full on the 1st,
+//     shrinking) or Money Spent (bars and amounts).
 //   • Banks: each bank with its accounts. Tap one to turn off importing
 //     (it stays connected), reconnect, or disconnect.
 //   • Plaid Keys: your Production client ID + secret.
 //   • Remembered Merchants: charges from these skip the Inbox and go straight
 //     into their envelope (or the Trash). Search, tap to change, swipe left
 //     to delete, or add one before its first charge arrives.
+//   • Request With: a username for Venmo, Cash App or PayPal, one in use.
 //   • The version is at the bottom.
 //
 // Envelopes tab
@@ -34,8 +36,8 @@
 //     label go into each envelope's Misc. Tap an area for its expenses.
 //   • The envelope list under the chart filters it: tap one to show only
 //     that envelope, tap more to add them, tap a picked one to drop it.
-//   • The month selector is under the Spent card; while you drag across the
-//     Line chart (or tap a day or area) the readout under the chart shows it.
+//   • While you drag across the Line chart (or tap a day or area) the readout
+//     under the chart shows it.
 //   • Tap an envelope for its own chart and expenses. Tap an expense to edit
 //     it (amount, title, note, date, envelope); swipe left to delete.
 // Expenses tab (the red count is charges waiting in the Inbox)
@@ -44,7 +46,9 @@
 //     down to sync. Tap one to put it in an envelope or the Trash; "Always do
 //     this" makes it the rule for that merchant. Swipe left to delete one.
 //   • Archive: every expense and move, newest first, by month. Tap to edit,
-//     swipe left to delete. Under each title: the date, and icons for
+//     swipe left to delete, swipe right for a refund (filled in, to approve)
+//     or, very far right, a payment request with the app from Settings
+//     (Inbox charges get the request too). Under each title: the date, and icons for
 //     imported (card), added by hand (pencil) and pending (clock; pending
 //     ones are in italics).
 //   • Trash (the can): anything deleted, kept 30 days. Swipe left to restore;
@@ -64,8 +68,8 @@
 // A copy of the previous file is kept as data-backup.json on every launch.
 
 const CURRENCY = "$";
-// Shown at the bottom of Settings. Bump it with each change.
-const VERSION = "1.9";
+// Shown at the bottom of Settings. Semantic versioning (MAJOR.MINOR.PATCH): bump it with each change.
+const VERSION = "2.0.0";
 
 // ================================================================ storage
 let fm;
@@ -190,6 +194,28 @@ border-top:.5px solid var(--sep);padding:6px 0 max(env(safe-area-inset-bottom),1
 .swipe-del .lid{transform-box:fill-box;transform-origin:100% 100%;transition:transform .2s}
 .swipe-del .arr{transform-box:fill-box;transform-origin:50% 50%;transition:transform .35s}
 .swipe.dragging .swipe-del .sd,.swipe.dragging .swipe-del svg,.swipe.dragging .swipe-del .lid,.swipe.dragging .swipe-del .arr{transition:none}
+.swipe-right{position:absolute;inset:0;background:var(--green);color:#fff;visibility:hidden;display:flex;justify-content:flex-start;transition:background .15s}
+.swipe.swiping-r .swipe-right,.swipe.open-r .swipe-right{visibility:visible}
+.swipe.swiping-r .swipe-del,.swipe.open-r .swipe-del{visibility:hidden}
+.swipe-right .sr{width:var(--wr,0px);flex:none;display:grid;place-items:center;overflow:hidden;transition:width .25s cubic-bezier(.2,.8,.2,1)}
+.swipe-right .sr>i{grid-area:1/1;display:none}
+.swipe-right svg{width:26px;height:26px;overflow:visible;transform:scale(.55);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+.swipe-right .rot{transform-box:fill-box;transform-origin:50% 50%;transition:transform .35s}
+.swipe[data-right^="refund"]:not(.far) .sr-refund,.swipe[data-right="pay"] .sr-pay,.swipe.far .sr-pay{display:block}
+.swipe[data-right="pay"] .swipe-right,.swipe.far .swipe-right{background:var(--pay,var(--blue))}
+.swipe.dragging .swipe-right .sr,.swipe.dragging .swipe-right svg,.swipe.dragging .swipe-right .rot{transition:none}
+.pay-mark{width:60px;height:60px;border-radius:16px;margin:8px auto 4px;display:grid;place-items:center;color:#fff}.pay-mark svg{width:38px;height:38px}
+.pay-chip{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}.pay-chip svg{width:20px;height:20px}
+.pay-row{position:relative;display:flex;align-items:center;gap:10px;padding:0 16px;min-height:52px}
+.pay-row+.pay-row::before{content:"";position:absolute;left:56px;right:16px;top:0;height:.5px;background:var(--sep)}
+.pay-row:active{background:var(--fill)}
+.pay-name{flex:none}
+.pay-row input{flex:1;min-width:0;text-align:right;background:none;border:0;padding:12px 0;font:inherit;font-size:16px;color:var(--label);outline:none}
+.pay-row input::placeholder{color:var(--ter)}
+.pay-row .tick{display:flex;width:16px;flex:none;color:var(--blue)}
+.pay-off{flex:1;padding-left:38px}
+.pay-row input.need::placeholder{color:var(--red)}
+.link-preview{font-size:12px;color:var(--sec);margin:10px 16px 0;word-break:break-all}
 .swipe.swiping .swipe-del,.swipe.open .swipe-del{visibility:visible}
 .swipe-body{position:relative;background:var(--card);display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:58px;
 transition:transform .25s cubic-bezier(.2,.8,.2,1)}
@@ -213,6 +239,8 @@ max-height:calc(100% - env(safe-area-inset-top) - 56px)}
 .layer.kb .sheet{max-height:100%}
 .layer.open .backdrop{opacity:1}.layer.open .sheet{transform:none}
 .layer.closing{pointer-events:none}
+.sheet{overscroll-behavior:contain}
+body.locked{position:fixed;left:0;right:0;overflow:hidden}
 .grabber{width:36px;height:5px;border-radius:3px;background:var(--ter);margin:0 auto 4px}
 .sheet-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
 .sheet-head .link:last-child{justify-self:end}.sheet-head .link:first-child{justify-self:start}
@@ -244,18 +272,25 @@ max-height:calc(100% - env(safe-area-inset-top) - 56px)}
 .as-btn{width:100%;height:56px;font-size:20px;color:var(--blue);background:var(--card)}
 .as-btn.danger{color:var(--red)}.as-btn.cancel{font-weight:600;border-radius:14px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:1px;flex:none}
-.chips{display:flex;flex-direction:column;gap:7px;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:15px;font-variant-numeric:tabular-nums}
 .chips>span,.chips>button{display:flex;align-items:center;min-width:0;width:100%;text-align:left;font-size:inherit}
-.chips button{transition:opacity .15s}.chips .off{opacity:.4}
+.chips>button{min-height:42px;padding:0 12px;border-radius:10px;background:var(--fill);transition:background .15s}
+.chips>button:active{background:var(--sep)}
+.chk{width:22px;height:22px;border-radius:50%;flex:none;margin-right:10px;display:grid;place-items:center;background:var(--c);color:#fff;transition:background .15s,box-shadow .15s}
+.chk svg{width:13px;height:13px}
+.chips .off{background:transparent;box-shadow:inset 0 0 0 1px var(--sep)}
+.chips .off .chk{background:transparent;box-shadow:inset 0 0 0 1.8px var(--c)}
+.chips .off em,.chips .off b{color:var(--sec)}
 .swipe-body[data-act]:active{background:linear-gradient(var(--fill),var(--fill)),var(--card)}
 .pick{flex:1;display:flex;align-items:center;background:var(--card);border-radius:10px;height:44px;padding:0 12px;position:relative}
 .pick select{flex:1;min-width:0;height:100%;border:0;background:none;font:inherit;font-size:16px;color:var(--label);-webkit-appearance:none;appearance:none;outline:none}
 .pick .chevdown{color:var(--ter);transform:rotate(90deg);display:flex}
 .chips em{flex:1;min-width:0;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chips b{font-weight:600;white-space:nowrap;margin-left:12px}
-.chips .none{color:var(--sec)}
+.chips .none{color:var(--sec);padding:10px 2px}
 .meta .dot{width:8px;height:8px;margin-right:5px;vertical-align:0}
 .card .seg{margin:0 0 12px}
+.hist-seg{margin:12px 0 0}.hist-seg button{display:grid;place-items:center}.hist-seg svg{width:20px;height:20px;display:block}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal-h{font-size:11px;font-weight:600;color:var(--sec);text-align:center;padding-bottom:2px}
 .cal-d{min-height:60px;border-radius:9px;padding:5px 3px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
@@ -459,9 +494,16 @@ function app(DATA, CUR, VER) {
     // Behind a sliding row: a can whose lid opens, and a turning "back" arrow.
     binLid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><path d="M4.5 6.5h15M9.5 6.5V4.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3v1.7"/></g><path d="M6.5 6.5l.9 12.6c.1 1 .9 1.9 2 1.9h5.2c1 0 1.9-.8 2-1.9l.9-12.6M10.2 10.5v6.5M13.8 10.5v6.5"/></svg>',
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g class="arr"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></svg>',
+    // History's sub-tabs: a line chart, a calendar page, and areas (the Breakdown).
+    hLine: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7.5 15l3.8-4.6 3 2.8 5-6.2"/></svg>',
+    hCal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M7.8 13.2h.4M11.8 13.2h.4M15.8 13.2h.4M7.8 16.6h.4M11.8 16.6h.4" stroke-width="2.2"/></svg>',
+    hArea: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M11.5 4v16M11.5 12.5h9M16 12.5V20"/></svg>',
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="4.5" rx="1.2"/><path d="M4.7 9v9.3c0 .9.7 1.7 1.7 1.7h11.2c1 0 1.7-.8 1.7-1.7V9M10 12.6h4"/></svg>',
     pencil: '<svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4.2L16 4.8a2.1 2.1 0 0 1 3 3L8.7 18.5zM14.2 6.6l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    // Money back: a turning arrow around a dollar sign.
+    refund: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="rot"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.2 3.6v3.6h3.6"/></g><path d="M12 7.8v8.4M14.2 9.6c-.4-.7-1.2-1.1-2.2-1.1-1.3 0-2.2.7-2.2 1.6 0 2.2 4.4 1.3 4.4 3.6 0 1-.9 1.7-2.2 1.7-1 0-1.9-.5-2.3-1.2"/></svg>',
+    tickW: '<svg viewBox="0 0 16 16"><path d="M3.5 8.3l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     tick: '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     spinner: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     bank: '<svg viewBox="0 0 28 28"><path d="M4 11L14 5l10 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 12v8M11.5 12v8M16.5 12v8M21 12v8M4 23h20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
@@ -530,6 +572,25 @@ function app(DATA, CUR, VER) {
     return data.envelopes.filter(e => (e.id in snap) || expensesFor(e.id, y, m).length || (isCur(y, m) && !e.deleted));
   }
 
+  // ---------------------------------------------------------- payment requests
+  // Links that open the payer's app to pay you a set amount. Zelle has no
+  // such links, so it isn't here. (Cash App's amount-in-link isn't documented.)
+  const PAY = {
+    venmo: { name: "Venmo", color: "#008CFF", mark: "V", hint: "@username",
+      link: (u, c, note) => `https://venmo.com/${encodeURIComponent(u.replace(/^@/, ""))}?txn=pay&amount=${(c / 100).toFixed(2)}&note=${encodeURIComponent(note).replace(/%20/g, "+")}` },
+    cashapp: { name: "Cash App", color: "#00C244", mark: "$", hint: "$Cashtag",
+      link: (u, c) => `https://cash.app/$${encodeURIComponent(u.replace(/^\$/, ""))}/${(c / 100).toFixed(2)}` },
+    paypal: { name: "PayPal", color: "#003087", mark: "P", hint: "paypal.me name",
+      link: (u, c) => `https://paypal.me/${encodeURIComponent(u.replace(/^.*paypal\.me\//i, "").replace(/\/.*$/, ""))}/${(c / 100).toFixed(2)}` },
+  };
+  // A simple mark for each service (not the official logo).
+  const payMark = k => `<svg viewBox="0 0 24 24"><text x="12" y="${k === "cashapp" ? 18 : 17.5}" text-anchor="middle" font-size="${k === "cashapp" ? 18 : 17}" font-weight="800" font-family="-apple-system,system-ui,sans-serif" fill="currentColor">${PAY[k].mark}</text></svg>`;
+  // The service picked in Settings, if it has a username.
+  const payCfg = () => {
+    const p = data.settings.pay;
+    return p && PAY[p.use] && (p.names || {})[p.use] ? { key: p.use, svc: PAY[p.use], user: p.names[p.use] } : null;
+  };
+
   // ---------------------------------------------------------- state & render
   const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}</button>`;
   // Large title at the top of each tab, with the Settings gear (and anything
@@ -542,6 +603,8 @@ function app(DATA, CUR, VER) {
   const liveSheets = new Set();
   function render() {
     ensureSnapshot();
+    const pc = payCfg();
+    document.documentElement.style.setProperty("--pay", pc ? pc.svc.color : "var(--blue)");
     liveSheets.forEach(f => f());
     document.body.classList.toggle("edit", state.edit);
     if (state.tab === "env") view.innerHTML = envHTML();
@@ -557,9 +620,9 @@ function app(DATA, CUR, VER) {
       `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}"><span class="ico">${I.list}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Expenses</span></button>`;
   }
 
-  // Bars show what's left: full at the start of the month, shrinking as
-  // money is spent. Overspent envelopes get an empty, red-tinted track.
-  // Settings can switch them to what's spent: empty on the 1st, filling up.
+  // Envelopes (and widgets) show what's left: bars full at the start of the
+  // month, shrinking as money is spent; overspent envelopes get an empty,
+  // red-tinted track. Settings can switch bars and amounts to what's spent.
   const barsSpent = () => data.settings.bars === "spent";
   function meter(spent, budget, t) {
     if (barsSpent()) {
@@ -579,10 +642,11 @@ function app(DATA, CUR, VER) {
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0), tl = tb - ts;
     const nav = title("Envelopes", `<button class="link bold" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>`);
     if (!rows.length) return nav + `<div class="empty">${I.env}<b>No envelopes yet</b>Create one for each thing you budget for, like groceries or rent.<br><button class="pill" data-act="add">Create Envelope</button></div>`;
+    const sp = barsSpent();
     return nav + `
       <section class="hero">
-        <div class="hero-label">Left to spend</div>
-        <div class="hero-amt ${tl < 0 ? "neg" : ""}">${fmt(tl)}</div>
+        <div class="hero-label">${sp ? "Spent" : "Left to spend"}</div>
+        <div class="hero-amt ${tl < 0 ? "neg" : ""}">${fmt(sp ? ts : tl)}</div>
         <div class="hero-sub">of ${fmt(tb)} · ${MONTHS[m]}</div>
         ${meter(ts, tb, tone(tl, tb))}
       </section>
@@ -592,9 +656,9 @@ function app(DATA, CUR, VER) {
           <div class="main">
             <div class="name">${dot(e)}${esc(e.name)}</div>
             ${meter(spent, budget, tone(left, budget))}
-            <div class="meta">${fmt(spent)} of ${fmt(budget)}</div>
+            <div class="meta">${sp ? `${fmt(Math.abs(left))} ${left < 0 ? "over" : "left"} of ${fmt(budget)}` : `${fmt(spent)} of ${fmt(budget)}`}</div>
           </div>
-          <div class="amt ${tone(left, budget)}">${fmt(left)}<small>${left < 0 ? "over" : "left"}</small></div>
+          <div class="amt ${tone(left, budget)}">${sp ? fmt(spent) : fmt(left)}<small>${sp ? "spent" : left < 0 ? "over" : "left"}</small></div>
           <div class="grip">${I.grip}</div>
         </div>`).join("")}
       </div>
@@ -610,12 +674,17 @@ function app(DATA, CUR, VER) {
       return { e, budget, spent, left: budget - spent };
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0);
-    const month = `<div class="month"${rows.length ? ' style="margin:10px 0 0"' : ""}>
+    const month = `<div class="month">
         <button class="chev" data-act="prev" aria-label="Previous month">${I.left}</button>
         <div>${MONTHS[m]} ${y}</div>
         <button class="chev" data-act="next" aria-label="Next month" ${atNow ? "disabled" : ""}>${I.right}</button>
       </div>`;
-    return `${title("History")}
+    const seg = `<div class="seg hist-seg">
+          <button data-act="hview" data-id="burn" class="${state.histView === "burn" ? "on" : ""}" aria-label="Line">${I.hLine}</button>
+          <button data-act="hview" data-id="cal" class="${state.histView === "cal" ? "on" : ""}" aria-label="Calendar">${I.hCal}</button>
+          <button data-act="hview" data-id="area" class="${state.histView === "area" ? "on" : ""}" aria-label="Breakdown">${I.hArea}</button>
+        </div>`;
+    return `${title("History")}${month}
       ${rows.length ? `
       <section class="hero">
         <div class="hero-label">Spent</div>
@@ -623,19 +692,14 @@ function app(DATA, CUR, VER) {
         <div class="hero-sub">of ${fmt(tb)} · ${fmt(Math.abs(tb - ts))} ${tb - ts < 0 ? "over" : "left"}</div>
         ${meter(ts, tb, tone(tb - ts, tb, y, m))}
       </section>
-      ${month}
+      ${seg}
       <div class="card" style="margin-top:10px">
-        <div class="seg">
-          <button data-act="hview" data-id="burn" class="${state.histView === "burn" ? "on" : ""}">Line</button>
-          <button data-act="hview" data-id="cal" class="${state.histView === "cal" ? "on" : ""}">Calendar</button>
-          <button data-act="hview" data-id="area" class="${state.histView === "area" ? "on" : ""}">Breakdown</button>
-        </div>
         <div id="chart"></div>
         ${state.histView !== "burn" ? "" : `<div class="legend" style="--line:var(--label)"><span><i></i>Left overall</span><span><i class="ideal"></i>Even pace</span></div>`}
         <div class="readout" id="readout"></div>
         <div class="chips" id="chips"></div>
       </div>
-      <div id="daylist"></div>` : `${month}<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
+      <div id="daylist"></div>` : `<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
   }
 
   // Under a row's title: the envelope (colour and name), small icons for how
@@ -650,6 +714,20 @@ function app(DATA, CUR, VER) {
       (pending ? ico(I.clock, "Pending") : "") +
       `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
   }
+  // Behind a row's left edge (swipe right): a refund (expenses) and, very far,
+  // a payment request with the app picked in Settings (expenses and Inbox
+  // charges). Not for refunds, moves or anything in the Trash.
+  function rightActs(kind, cents) {
+    if (kind === "trash" || !(cents > 0)) return "";
+    const pay = !!payCfg();
+    return kind === "inbox" ? (pay ? "pay" : "") : pay ? "refund pay" : "refund";
+  }
+  function front(acts, id) {
+    if (!acts) return "";
+    const pc = payCfg(), first = acts.split(" ")[0];
+    return `<button class="swipe-right" data-act="${first === "refund" ? "refund" : "payreq"}" data-id="${esc(id)}" aria-label="${first === "refund" ? "Refund" : "Request with " + pc.svc.name}">
+      <span class="sr"><i class="sr-refund">${I.refund}</i>${pc ? `<i class="sr-pay">${payMark(pc.key)}</i>` : ""}</span></button>`;
+  }
   // What's behind a row: a can to delete, or (in the Trash) an arrow to restore.
   const behind = (kind, act, id) => kind === "trash"
     ? `<button class="swipe-del restore" data-act="restore" data-id="${esc(id)}" aria-label="Restore"><span class="sd">${I.undo}</span></button>`
@@ -658,8 +736,8 @@ function app(DATA, CUR, VER) {
   // One expense (Archive, Trash, search, and History's lists). withEnv adds
   // the envelope's colour.
   function expRow(x, withEnv, kind = "", where) {
-    const env = withEnv && envById(x.env), trash = kind === "trash";
-    return `<div class="swipe" data-id="${x.id}"${trash ? ' data-kind="trash"' : ""}>${behind(kind, "expdel", x.id)}
+    const env = withEnv && envById(x.env), trash = kind === "trash", acts = rightActs(kind, x.cents);
+    return `<div class="swipe" data-id="${x.id}"${trash ? ' data-kind="trash"' : ""}${acts ? ` data-right="${acts}"` : ""}>${front(acts, x.id)}${behind(kind, "expdel", x.id)}
       <div class="swipe-body${x.pending ? " pend" : ""}" data-act="${trash ? "trashitem" : "expedit"}" data-id="${x.id}">
         <div class="main"><div class="name" style="font-weight:400">${esc(x.title || (x.cents < 0 ? "Refund" : "Expense"))}</div>
         <div class="meta">${metaLine({ env, imported: !!x.plaidId, pending: x.pending, ts: x.ts, where })}</div></div>
@@ -912,8 +990,8 @@ function app(DATA, CUR, VER) {
   const shown = id => !state.only.size || state.only.has(id);
   const legendRow = (e, cents) => {
     const off = !shown(e.id);
-    const d = off ? `<span class="dot" style="box-shadow:inset 0 0 0 1.5px ${col(e)}"></span>` : dot(e);
-    return `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">${d}<em>${esc(e.name)}</em><b>${fmt(cents)}</b></button>`;
+    return `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">
+      <span class="chk" style="--c:${col(e)}">${off ? "" : I.tickW}</span><em>${esc(e.name)}</em><b>${fmt(cents)}</b></button>`;
   };
 
   // Calendar: each day shows a dot per envelope that had spending and the
@@ -1280,7 +1358,8 @@ function app(DATA, CUR, VER) {
   }
   // One imported charge (Inbox, Trash, search).
   function chargeRow(r, kind, where) {
-    return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}">${behind(kind, "inboxdel", r.id)}
+    const acts = rightActs(kind, r.cents);
+    return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}"${acts ? ` data-right="${acts}"` : ""}>${front(acts, r.id)}${behind(kind, "inboxdel", r.id)}
       <div class="swipe-body${r.pending ? " pend" : ""}" data-act="${kind === "trash" ? "trashitem" : "sort"}" data-id="${esc(r.id)}">
         <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div>
         <div class="meta">${metaLine({ imported: true, pending: r.pending, ts: dateTs(r.date), where })}</div></div>
@@ -1469,7 +1548,7 @@ function app(DATA, CUR, VER) {
     const nRules = () => Object.keys(bank.rules).length || "";
     const { sheet, close, live } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
-      <div class="form-title" style="margin-top:6px">Bars show</div>
+      <div class="form-title" style="margin-top:6px">Envelopes and widgets show</div>
       <div class="seg" style="margin:0"><button data-bars="left" class="${barsSpent() ? "" : "on"}">Money Left</button><button data-bars="spent" class="${barsSpent() ? "on" : ""}">Money Spent</button></div>
       <div class="form-title">Bank</div>
       <div class="group">
@@ -1477,8 +1556,11 @@ function app(DATA, CUR, VER) {
         <button class="set-row" id="keys"><span>Plaid Keys</span><span class="val" id="keysval">${bankState.configured ? "Saved" : "Not set"}</span>${I.disc}</button>
         <button class="set-row" id="rules"><span>Remembered Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
       </div>
+      <div class="form-title">Payment requests</div>
+      <div class="group"><button class="set-row" id="pay"><span>Request With</span><span class="val" id="payval">${payName()}</span>${I.disc}</button></div>
       <div class="version">Gudget v${esc(VER)}</div>`);
     const refresh = () => {
+      $("#payval", sheet).textContent = payName();
       $("#nbanks", sheet).textContent = bank.items.length || "";
       $("#keysval", sheet).textContent = bankState.configured ? "Saved" : "Not set";
       $("#nrules", sheet).textContent = nRules();
@@ -1486,6 +1568,7 @@ function app(DATA, CUR, VER) {
     live(refresh);
     $("#done", sheet).onclick = close;
     $("#banks", sheet).onclick = () => banksSheet();
+    $("#pay", sheet).onclick = () => paymentsSheet();
     $("#keys", sheet).onclick = () => plaidKeysSheet(refresh);
     $("#rules", sheet).onclick = () => merchantsSheet(refresh);
     sheet.addEventListener("click", e => {
@@ -1494,6 +1577,87 @@ function app(DATA, CUR, VER) {
       sheet.querySelectorAll("[data-bars]").forEach(x => x.classList.toggle("on", x === b));
       save(); render();
     });
+  }
+
+  const payName = () => { const c = payCfg(); return c ? c.svc.name : "Off"; };
+
+  // Settings → Request With: a name for each app, one of them in use.
+  function paymentsSheet() {
+    const p = data.settings.pay || (data.settings.pay = { use: null, names: {} });
+    p.names = p.names || {};
+    const { sheet, dismiss, guard } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">Request With</div><button class="link bold" id="done">Done</button></div>
+      <div class="group" style="margin-top:6px">
+        ${Object.entries(PAY).map(([k, v]) => `<div class="pay-row" data-use="${k}" role="button">
+          <span class="pay-chip" style="background:${v.color}">${payMark(k)}</span><span class="pay-name">${v.name}</span>
+          <input data-name="${k}" value="${esc(p.names[k] || "")}" placeholder="${v.hint}" aria-label="${v.name} ${v.hint}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+          <i class="tick"></i></div>`).join("")}
+        <div class="pay-row" data-use="" role="button"><span class="pay-off">Off</span><i class="tick"></i></div>
+      </div>`);
+    // The app in use needs a username before the sheet can close.
+    const ok = () => !p.use || !!p.names[p.use];
+    const ticks = () => {
+      sheet.querySelectorAll("[data-use]").forEach(b => { $(".tick", b).innerHTML = (p.use || "") === b.dataset.use ? I.tick : ""; });
+      sheet.querySelectorAll("[data-name]").forEach(i => i.classList.toggle("need", i.dataset.name === p.use && !i.value.trim()));
+      $("#done", sheet).disabled = !ok();
+    };
+    ticks();
+    guard(ok, () => { const i = $(`[data-name="${p.use}"]`, sheet); if (i) i.focus(); });
+    $("#done", sheet).onclick = dismiss;
+    sheet.addEventListener("click", e => {
+      const b = e.target.closest("[data-use]"); if (!b || e.target.closest("input")) return;
+      p.use = b.dataset.use || null;
+      ticks(); save(); render();
+      const input = p.use && $(`[data-name="${p.use}"]`, sheet);
+      if (input && !input.value.trim()) input.focus();
+    });
+    sheet.addEventListener("input", e => {
+      const k = e.target.dataset.name; if (!k) return;
+      const v = e.target.value.trim();
+      if (v) p.names[k] = v; else delete p.names[k];
+      ticks(); save(); render();
+    });
+    sheet.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.name) e.target.blur(); });
+  }
+
+  // A payment request for an amount: pick the share (all, half, a third),
+  // then share the message or copy the link.
+  function requestSheet({ cents, title }) {
+    const c0 = payCfg(); if (!c0) return;
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><button class="link" id="cancel">Cancel</button><div class="sheet-title">Request</div><span></span></div>
+      <div class="pay-mark" style="background:${c0.svc.color}">${payMark(c0.key)}</div>
+      <div class="amount" id="ramtshow" style="font-size:40px"></div>
+      <div class="after">${c0.svc.name} · ${esc(c0.user)}</div>
+      <div class="seg" style="margin:4px 0 0"><button data-part="1" class="on">All</button><button data-part="2">Half</button><button data-part="3">A Third</button></div>
+      <div class="form">
+        <label><span>Amount</span><input id="ramt" inputmode="decimal" autocomplete="off"></label>
+        <label><span>For</span><input id="rnote" value="${esc(title)}" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+      </div>
+      <div class="link-preview" id="rlink"></div>
+      <button class="add-btn" id="share">Share Request</button>
+      <button class="add-btn" id="copy" style="margin-top:10px">Copy Link</button>`);
+    const amt = $("#ramt", sheet), note = $("#rnote", sheet);
+    const setAmt = c => { amt.value = (c / 100).toFixed(2); };
+    const cur = () => parseCents(amt.value) || 0;
+    const link = () => c0.svc.link(c0.user, cur(), note.value.trim());
+    const message = () => `${note.value.trim() ? note.value.trim() + " · " : ""}${fmt(cur())}\n${link()}`;
+    const update = () => {
+      $("#ramtshow", sheet).textContent = fmt(cur());
+      $("#rlink", sheet).textContent = link();
+      $("#share", sheet).disabled = $("#copy", sheet).disabled = !cur();
+    };
+    setAmt(cents); update();
+    sheet.addEventListener("click", e => {
+      const b = e.target.closest("[data-part]"); if (!b) return;
+      sheet.querySelectorAll("[data-part]").forEach(x => x.classList.toggle("on", x === b));
+      setAmt(Math.round(cents / Number(b.dataset.part))); update();
+    });
+    amt.addEventListener("input", () => { sheet.querySelectorAll("[data-part]").forEach(x => x.classList.remove("on")); update(); });
+    note.addEventListener("input", update);
+    $("#cancel", sheet).onclick = close;
+    $("#share", sheet).onclick = () => { post({ type: "share", text: message() }); close(); };
+    $("#copy", sheet).onclick = () => { post({ type: "copy", text: link() }); close(); toast("Link copied"); };
   }
 
   // Settings → Banks: every connection with its accounts. Tap one for its page.
@@ -1712,6 +1876,8 @@ function app(DATA, CUR, VER) {
     bank: id => bankSheet(id),
     inboxdel: id => deleteCharge(id),
     restore: id => restoreFromTrash(id),
+    refund: (id, el) => { const row = el.closest(".swipe"); closeSwipe(row); runRight("refund", id); },
+    payreq: (id, el) => { const row = el.closest(".swipe"); closeSwipe(row); runRight("pay", id, row.dataset.kind === "inbox"); },
     trashitem: id => trashSheet(id),
     bankconnect: () => connectBank(),
     bankreconnect: id => connectBank(id),
@@ -1737,7 +1903,7 @@ function app(DATA, CUR, VER) {
     if (Date.now() < suppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.target.closest(".layer")) return;
     const sw = e.target.closest(".swipe");
-    if (openSwipe && (!sw || sw !== openSwipe || !e.target.closest(".swipe-del"))) { closeSwipe(openSwipe); return; }
+    if (openSwipe && (!sw || sw !== openSwipe || !e.target.closest(".swipe-del,.swipe-right"))) { closeSwipe(openSwipe); return; }
     const el = e.target.closest("[data-act]");
     if (!el) { if (state.edit) setEdit(false); return; }
     actions[el.dataset.act] && actions[el.dataset.act](el.dataset.id, el);
@@ -1871,18 +2037,41 @@ function app(DATA, CUR, VER) {
       setTimeout(then, 260);
     }, svg && el.classList.contains("swiping") ? 230 : 0);
   }
+  // Swiping right: the refund arrow turns as the row slides; past the far
+  // point (when a payment app is set up) it becomes the app's request.
+  const FAR = 0.66, REFUND_FULL = 0.38;
+  function swipeRightIcon(el, x) {
+    const r = $(".swipe-right", el); if (!r) return;
+    const w = Math.max(0, x), p = Math.min(1, w / -SW_OPEN), W = el.offsetWidth || 375;
+    const acts = (el.dataset.right || "").split(" "), two = acts.length > 1;
+    const far = two && w > W * FAR, full = two ? far || w > W * REFUND_FULL : w > W * 0.6;
+    el.classList.toggle("far", far);
+    r.style.setProperty("--wr", w + "px");
+    r.querySelectorAll(".sr > i > svg").forEach(svg => { svg.style.transform = `scale(${((0.55 + 0.45 * p) * (full ? 1.18 : 1)).toFixed(3)})`; });
+    const rot = $(".rot", r); if (rot) rot.style.transform = `rotate(${(-150 * p).toFixed(1)}deg)`;
+  }
+  // What letting go (or tapping the uncovered button) does.
+  function runRight(act, id, isCharge) {
+    if (act === "refund") {
+      const x = data.expenses.find(e => e.id === id); if (!x) return;
+      expenseSheet(x.env, null, null, { kind: "refund", cents: x.cents, title: x.title || "" });
+    } else {
+      const src = isCharge ? bank.inbox.find(r => r.id === id) : data.expenses.find(e => e.id === id); if (!src) return;
+      requestSheet({ cents: src.cents, title: isCharge ? src.merchant : src.title || "" });
+    }
+  }
   function closeSwipe(el) {
-    swipeIcon(el, 0);
+    swipeIcon(el, 0); swipeRightIcon(el, 0); el.classList.remove("open-r", "far");
     const b = $(".swipe-body", el); b.style.transform = ""; el.classList.remove("open");
     if (openSwipe === el) openSwipe = null;
     // Hide what's behind the row once it has slid back over it.
-    setTimeout(() => { if (!el.classList.contains("open")) el.classList.remove("swiping"); }, 260);
+    setTimeout(() => { if (!el.classList.contains("open") && !el.classList.contains("open-r")) el.classList.remove("swiping", "swiping-r"); }, 260);
   }
   document.addEventListener("touchstart", e => {
     const el = e.target.closest(".swipe");
     if (!el || e.target.closest(".swipe-del")) return;
     const t = e.touches[0];
-    sw = { el, body: $(".swipe-body", el), sx: t.clientX, sy: t.clientY, base: el.classList.contains("open") ? SW_OPEN : 0, x: 0, mode: null };
+    sw = { el, body: $(".swipe-body", el), sx: t.clientX, sy: t.clientY, base: el.classList.contains("open") ? SW_OPEN : el.classList.contains("open-r") ? -SW_OPEN : 0, x: 0, mode: null };
     sw.x = sw.base;
   }, { passive: true });
   document.addEventListener("touchmove", e => {
@@ -1894,11 +2083,14 @@ function app(DATA, CUR, VER) {
     }
     if (sw.mode !== "h") return;
     e.preventDefault();
-    sw.el.classList.add("swiping", "dragging");
-    sw.x = Math.min(0, sw.base + dx);
+    sw.el.classList.add("dragging");
+    sw.x = sw.base + dx;
+    if (!sw.el.dataset.right) sw.x = Math.min(0, sw.x);
+    const right = sw.x > 0;
+    sw.el.classList.toggle("swiping-r", right); sw.el.classList.toggle("swiping", !right);
     sw.body.style.transition = "none";
     sw.body.style.transform = `translateX(${sw.x}px)`;
-    swipeIcon(sw.el, sw.x);
+    if (right) { swipeRightIcon(sw.el, sw.x); swipeIcon(sw.el, 0); } else { swipeIcon(sw.el, sw.x); swipeRightIcon(sw.el, 0); }
   }, { passive: false });
   document.addEventListener("touchend", () => {
     if (!sw) return;
@@ -1907,6 +2099,14 @@ function app(DATA, CUR, VER) {
     s.body.style.transition = "";
     s.el.classList.remove("dragging");
     suppressUntil = Date.now() + 350;
+    if (s.x > 0) {
+      const W = s.el.offsetWidth, acts = s.el.dataset.right.split(" "), two = acts.length > 1;
+      const act = two ? (s.x > W * FAR ? "pay" : s.x > W * REFUND_FULL ? "refund" : null) : s.x > W * 0.6 ? acts[0] : null;
+      if (act) { const el = s.el; closeSwipe(el); runRight(act, el.dataset.id, el.dataset.kind === "inbox"); }
+      else if (s.x > -SW_OPEN / 2) { s.body.style.transform = `translateX(${-SW_OPEN}px)`; swipeRightIcon(s.el, -SW_OPEN); s.el.classList.add("open-r"); openSwipe = s.el; }
+      else closeSwipe(s.el);
+      return;
+    }
     if (s.x < -s.el.offsetWidth * 0.6) { s.body.style.transform = `translateX(${-s.el.offsetWidth}px)`; swipeIcon(s.el, -s.el.offsetWidth); swipeDelete(s.el); }
     else if (s.x < SW_OPEN / 2) { s.body.style.transform = `translateX(${SW_OPEN}px)`; swipeIcon(s.el, SW_OPEN); s.el.classList.add("open"); openSwipe = s.el; }
     else closeSwipe(s.el);
@@ -1970,8 +2170,8 @@ function app(DATA, CUR, VER) {
     removeRow(el, render);
   }
 
-  // Something in the Trash: restore it, delete it for good, or (a charge) put
-  // it straight into an envelope.
+  // Something in the Trash: delete it for good, or (a charge) put it straight
+  // into an envelope. Restoring is a swipe.
   function trashSheet(id) {
     const t = trashEntry(id); if (!t) return;
     const gone = new Date((t.trashedAt || Date.now()) + TRASH_DAYS * 864e5);
@@ -1988,7 +2188,6 @@ function app(DATA, CUR, VER) {
       ${charge ? `<div class="form-title" style="margin-top:4px">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
         : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}` : ""}
-      <button class="add-btn" id="restore">${charge ? "Restore to Inbox" : "Restore"}</button>
       <button class="danger-btn" id="purge" style="margin-top:14px">Delete Permanently</button>
       <div class="note" style="text-align:center">Deleted for good on ${MONTHS[gone.getMonth()].slice(0, 3)} ${gone.getDate()}</div>`);
     $("#cancel", sheet).onclick = close;
@@ -1998,7 +2197,6 @@ function app(DATA, CUR, VER) {
       addFromBank(untrash(id).item, env.id);
       save(); close(); render(); toast(`${x.merchant} → ${env.name}`);
     });
-    $("#restore", sheet).onclick = () => { putBack(untrash(id)); save(); close(); render(); toast(charge ? "Restored to Inbox" : "Restored"); };
     $("#purge", sheet).onclick = () => {
       close();
       setTimeout(() => {
@@ -2013,7 +2211,19 @@ function app(DATA, CUR, VER) {
   }
 
   // ---------------------------------------------------------- sheets
+  // While a sheet is open the page behind it is frozen, so scrolling can't
+  // drag the page (and the sheet with it).
+  let lockY = 0;
+  const lockPage = () => {
+    if (document.querySelectorAll(".layer:not(.closing)").length) return;
+    lockY = scrollY; document.body.style.top = `-${lockY}px`; document.body.classList.add("locked");
+  };
+  const unlockPage = () => {
+    if (document.querySelectorAll(".layer:not(.closing)").length) return;
+    document.body.classList.remove("locked"); document.body.style.top = ""; scrollTo(0, lockY);
+  };
   function openSheet(inner, cls = "") {
+    lockPage();
     const layer = document.createElement("div");
     layer.className = "layer " + cls;
     layer.innerHTML = `<div class="backdrop"></div><div class="sheet">${cls ? "" : '<div class="grabber"></div>'}${inner}</div>`;
@@ -2034,10 +2244,19 @@ function app(DATA, CUR, VER) {
       if (document.activeElement) document.activeElement.blur();
       // While it slides away, touches go to the screen behind it.
       layer.classList.remove("open"); layer.classList.add("closing");
+      unlockPage();
       if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); }
       setTimeout(() => layer.remove(), 320);
     };
-    $(".backdrop", layer).addEventListener("click", close);
+    // guard(fn): while fn() is false, Done-style closing (the backdrop, swiping
+    // down) is refused; the sheet springs back and onRefuse() runs.
+    let guard = null, onRefuse = null;
+    const dismiss = () => {
+      if (guard && !guard()) { if (onRefuse) onRefuse(); return; }
+      close();
+    };
+    $(".backdrop", layer).addEventListener("click", dismiss);
+    $(".backdrop", layer).addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     // Swipe down anywhere on the sheet to dismiss it. If it's scrolled, it
     // scrolls back to the top first; sideways swipes (sliding a row) are left alone.
     let drag = null;
@@ -2064,13 +2283,13 @@ function app(DATA, CUR, VER) {
       if (!d.on) return;
       sheet.style.transition = ""; sheet.style.transform = "";
       suppressUntil = Date.now() + 300;
-      if (d.dy > 110) close();
+      if (d.dy > 110) dismiss();
     };
     sheet.addEventListener("touchend", endDrag);
     sheet.addEventListener("touchcancel", endDrag);
     // live(fn): fn runs after every render while the sheet is open.
     const live = fn => { liveSheets.add(fn); hooks.push(() => liveSheets.delete(fn)); };
-    return { sheet, close, live };
+    return { sheet, close, live, dismiss, guard: (fn, refused) => { guard = fn; onRefuse = refused; } };
   }
 
   function toast(msg) {
@@ -2084,16 +2303,18 @@ function app(DATA, CUR, VER) {
 
   // One sheet for adding an expense / refund / move from envelope `id`,
   // editing an expense `ex`, or editing a move `mv`.
-  function expenseSheet(id, ex, mv) {
+  // `preset` fills in a new entry, e.g. a refund for an expense: { kind, cents, title }.
+  function expenseSheet(id, ex, mv, preset) {
     const editing = !!(ex || mv), rec = ex || mv;
-    let kind = mv ? "move" : ex && ex.cents < 0 ? "refund" : "expense";
+    let kind = mv ? "move" : ex && ex.cents < 0 ? "refund" : preset ? preset.kind : "expense";
     let envId = ex ? ex.env : id;                       // expense / refund
     let from = mv ? mv.from : id, to = mv ? mv.to : null;  // move
     const today = todayStr();
     const dstr = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
     const origDate = editing ? dstr(rec.ts) : today;
     let amt = "";
-    if (editing) { const a = Math.abs(rec.cents); amt = a % 100 ? (a / 100).toFixed(2) : String(a / 100); }
+    const amtOf = c => { const a = Math.abs(c); return a % 100 ? (a / 100).toFixed(2) : String(a / 100); };
+    if (editing) amt = amtOf(rec.cents); else if (preset) amt = amtOf(preset.cents);
     const livePick = data.envelopes.filter(e => !e.deleted || e.id === envId || e.id === from || e.id === to);
     if (!to) to = (livePick.find(e => !e.deleted && e.id !== from) || {}).id || null;
     // What's left in an envelope for the month of the chosen date, not
@@ -2121,11 +2342,10 @@ function app(DATA, CUR, VER) {
         <label class="pick"><span class="dot" id="tdot"></span><select id="tosel">${opts(to)}</select></label></div>
       ${ex ? `<div class="fields only-exp"><label class="pick"><span class="dot" id="pdot"></span>
         <select id="envsel">${opts(envId)}</select><span class="chevdown">${I.disc}</span></label></div>` : ""}
-      <div class="fields only-exp"><input id="title" placeholder="Title" maxlength="40" autocomplete="off" enterkeyhint="next" value="${ex ? esc(ex.title || "") : ""}"></div>
+      <div class="fields only-exp"><input id="title" placeholder="Title" maxlength="40" autocomplete="off" enterkeyhint="next" value="${ex ? esc(ex.title || "") : preset ? esc(preset.title || "") : ""}"></div>
       <div class="fields"><input id="note" placeholder="Note (optional)" maxlength="60" autocomplete="off" enterkeyhint="done" value="${editing ? esc(rec.note || "") : ""}">
         <input id="date" type="date" value="${origDate}" max="${today}"></div>
-      <div class="keypad">${keys.map(k => `<button data-k="${k}" aria-label="${k === "⌫" ? "Delete" : k}">${k}</button>`).join("")}</div>
-      ${editing ? `<button class="link" id="delexp" style="color:var(--red);width:100%;padding:12px 0 0">Delete ${mv ? "Move" : "Expense"}</button>` : ""}`);
+      <div class="keypad">${keys.map(k => `<button data-k="${k}" aria-label="${k === "⌫" ? "Delete" : k}">${k}</button>`).join("")}</div>`);
     const ok = $("#ok", sheet);
     const cents = () => Math.round(parseFloat(amt || "0") * 100);
     const leftSpan = (v, label) => `<span class="${v < 0 ? "neg" : ""}">${label}${fmt(Math.abs(v))} ${v < 0 ? "over" : "left"}</span>`;
@@ -2197,19 +2417,6 @@ function app(DATA, CUR, VER) {
       save(); close(); render();
       toast(ex ? "Saved" : `${kind === "refund" ? "Refunded" : "Spent"} ${fmt(c)} · ${title || envById(envId).name}`);
     };
-    if (editing) $("#delexp", sheet).onclick = () => {
-      close();
-      setTimeout(() => {
-        const what = mv ? `this move of ${fmt(mv.cents)}` : `“${esc(ex.title || (ex.cents < 0 ? "Refund" : "Expense"))}”`;
-        const back = mv ? `${fmt(mv.cents)} will go back to ${esc(envById(mv.from).name)}.` : `${fmt(Math.abs(ex.cents))} will go back to ${esc(envById(ex.env).name)}.`;
-        const a = openSheet(`
-          <div class="as-group"><div class="as-msg"><b>Delete ${what}?</b>${back}</div>
-          <button class="as-btn danger" id="yes">Move to Trash</button></div>
-          <button class="as-btn cancel" id="no">Cancel</button>`, "as");
-        $("#no", a.sheet).onclick = a.close;
-        $("#yes", a.sheet).onclick = () => { a.close(); deleteExpense(rec.id); toast("Moved to Trash"); };
-      }, 250);
-    };
   }
 
   function envelopeSheet(id) {
@@ -2225,8 +2432,7 @@ function app(DATA, CUR, VER) {
       </div>
       <div class="form-title">Color</div>
       <div class="form"><div class="swatches">${COLORS.map(c =>
-        `<button class="swatch${c === color ? " on" : ""}" data-color="${c}" style="background:var(--c-${c})" aria-label="${c}"></button>`).join("")}</div></div>
-      ${env ? '<button class="danger-btn" id="delete">Delete Envelope</button>' : ""}`);
+        `<button class="swatch${c === color ? " on" : ""}" data-color="${c}" style="background:var(--c-${c})" aria-label="${c}"></button>`).join("")}</div></div>`);
     const nm = $("#nm", sheet), bd = $("#bd", sheet), ok = $("#ok", sheet);
     const valid = () => nm.value.trim() && parseCents(bd.value) !== null && parseCents(bd.value) >= 0;
     const check = () => ok.disabled = !valid();
@@ -2245,7 +2451,6 @@ function app(DATA, CUR, VER) {
       else { const e = { id: uid(), name, budget, color }; data.envelopes.push(e); setCurrentBudget(e.id, budget); }
       save(); close(); render();
     };
-    if (env) $("#delete", sheet).onclick = () => { close(); setTimeout(() => confirmDelete(env.id), 250); };
   }
 
   function confirmDelete(id) {
@@ -2556,7 +2761,8 @@ function wCaption(parent, caption, width, s, short) {
 function wHeader(parent, { caption, short, left, budget, spent, sub, width, big, s }) {
   wCaption(parent, caption, width, s, short);
   parent.addSpacer(1);
-  wFit(parent, wFmt(left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
+  // In "spent" mode the big number is what's been spent (red once over budget).
+  wFit(parent, wFmt(wSpentBars ? spent : left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
   if (sub) wText(parent, sub, 12, WC.sec);
   parent.addSpacer(6);
   wMeter(parent, width, wFrac(spent, budget), wTone(left, budget), spent > budget);
@@ -2570,7 +2776,7 @@ const wAmtW = (str, size) => Math.ceil(str.length * size * 0.62) + 2;
 function wEnvRow(parent, r, width, withMeter, whole) {
   const col = parent.addStack(); col.layoutVertically();
   const line = col.addStack(); line.centerAlignContent(); line.size = new Size(width, 0);
-  const amt = wFmt(r.left, whole);
+  const amt = wFmt(wSpentBars ? r.spent : r.left, whole);
   wText(line, "●", 10, wEnvColor(r.e)); line.addSpacer(5);
   const nm = line.addStack(); nm.size = new Size(Math.max(30, width - 15 - 6 - wAmtW(amt, 13)), 0);
   wText(nm, r.e.name, 13, WC.label, "semibold"); nm.addSpacer();
@@ -2615,23 +2821,25 @@ function buildWidget(d, family, param) {
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
   const subject = one
     ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent }
+    : wSpentBars ? { caption: "Spent", short: "Spent", left: s.left, budget: s.budget, spent: s.spent }
     : { caption: "Left to spend", short: "Left", left: s.left, budget: s.budget, spent: s.spent };
 
   // ---- Lock Screen
   if (family === "accessoryInline") {
-    w.addText(`${wFmt(subject.left, true)} ${subject.left < 0 ? "over" : "left"}${one ? " · " + one.e.name : ""}`);
+    w.addText(wSpentBars ? `${wFmt(subject.spent, true)} spent${one ? " · " + one.e.name : ""}`
+      : `${wFmt(subject.left, true)} ${subject.left < 0 ? "over" : "left"}${one ? " · " + one.e.name : ""}`);
     return w;
   }
   if (family === "accessoryCircular") {
     w.addAccessoryWidgetBackground = true;
-    const t1 = w.addText(subject.left < 0 ? "OVER" : "LEFT"); t1.font = Font.semiboldSystemFont(9); t1.centerAlignText();
-    const t2 = w.addText(wFmt(Math.abs(subject.left), true)); t2.font = Font.boldRoundedSystemFont(14);
+    const t1 = w.addText(wSpentBars ? "SPENT" : subject.left < 0 ? "OVER" : "LEFT"); t1.font = Font.semiboldSystemFont(9); t1.centerAlignText();
+    const t2 = w.addText(wFmt(wSpentBars ? subject.spent : Math.abs(subject.left), true)); t2.font = Font.boldRoundedSystemFont(14);
     t2.minimumScaleFactor = 0.4; t2.lineLimit = 1; t2.centerAlignText();
     return w;
   }
   if (family === "accessoryRectangular") {
-    const t1 = w.addText(one ? one.e.name : "Left to spend"); t1.font = Font.semiboldSystemFont(12); t1.lineLimit = 1;
-    const t2 = w.addText(wFmt(subject.left)); t2.font = Font.boldRoundedSystemFont(20); t2.minimumScaleFactor = 0.5; t2.lineLimit = 1;
+    const t1 = w.addText(one ? one.e.name : wSpentBars ? "Spent" : "Left to spend"); t1.font = Font.semiboldSystemFont(12); t1.lineLimit = 1;
+    const t2 = w.addText(wFmt(wSpentBars ? subject.spent : subject.left)); t2.font = Font.boldRoundedSystemFont(20); t2.minimumScaleFactor = 0.5; t2.lineLimit = 1;
     const t3 = w.addText(s.days); t3.font = Font.systemFont(11); t3.lineLimit = 1;
     return w;
   }
@@ -2731,6 +2939,10 @@ if (config.runsInWidget || WIDGET_PREVIEW) {
       try { m = JSON.parse(msg); } catch (e) { console.error(e); continue; }
       if (m.type === "save") {
         try { fm.writeString(PATH, JSON.stringify(m.data)); } catch (e) { console.error(e); }
+      } else if (m.type === "share") {
+        try { await ShareSheet.present([m.text]); } catch (e) { console.error(e); }
+      } else if (m.type === "copy") {
+        try { Pasteboard.copy(m.text); } catch (e) { console.error(e); }
       } else if (m.type === "plaid") {
         let reply;
         try { reply = { id: m.id, ok: true, result: await PLAID.handle(m.op, m.args || {}) }; }

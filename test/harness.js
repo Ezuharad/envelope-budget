@@ -34,6 +34,8 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
     page: null,             // Playwright page the WebView forwards to
     widget: null,           // widget passed to Script.setWidget
     safariOpened: 0,
+    shared: [],             // what was handed to the share sheet
+    copied: [],             // what was copied to the clipboard
     plaid,
   };
   const raw = JSON.stringify(data);
@@ -63,6 +65,8 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
     async loadJSON() { return plaid.handle(this.url, JSON.parse(this.body)); }
   };
   globalThis.Safari = { openInApp: async () => { ctx.safariOpened++; } };
+  globalThis.ShareSheet = { present: async items => { ctx.shared.push(items); return { completed: true }; } };
+  globalThis.Pasteboard = { copy: text => { ctx.copied.push(text); }, paste: () => ctx.copied[ctx.copied.length - 1] || "" };
   globalThis.Timer = { schedule: (ms, repeat, fn) => setTimeout(fn, Math.min(ms, 20)) };
   globalThis.URLScheme = { forRunningScript: () => "scriptable:///run/Envelope%20Budget" };
   globalThis.Device = { screenSize: () => ({ width: screen.width, height: screen.height }) };

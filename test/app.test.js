@@ -100,15 +100,10 @@ test("expenses: add with title and note, then edit and delete", () => withApp(as
   assert.equal(edited.cents, 900);
   assert.equal(edited.env, "g");
 
-  // Delete from the edit sheet (asks to confirm).
+  // No delete button in the edit sheet: deleting is a swipe, like the other row actions.
   await page.locator("#archList .swipe-body").first().click();
   await sleep(450);
-  await sheet().locator("#delexp").click();
-  await sleep(450);
-  await sheet().locator("#yes").click();
-  await sleep(500);
-  d = await saved();
-  assert.equal(d.expenses.some(e => e.id === x.id), false);
+  assert.doesNotMatch(await sheet().innerText(), /Delete (Expense|Move)/);
 }));
 
 test("expenses: what's behind a row only appears while sliding it", () => withApp(async ({ page }) => {
@@ -477,7 +472,7 @@ test("history: burn-down y-axis has even, readable steps when the balance goes n
 test("settings: version at the bottom; Expenses month headings have no totals", () => withApp(async ({ page, sheet }) => {
   await page.click('[data-act="settings"]');
   await sleep(450);
-  assert.match(await sheet().locator(".version").innerText(), /^Gudget v\d+(\.\d+)*$/);
+  assert.match(await sheet().locator(".version").innerText(), /^Gudget v\d+\.\d+\.\d+$/);
   await sheet().locator("#done").click();
   await sleep(400);
   await page.click('[data-act="tab"][data-id="arch"]');
@@ -552,13 +547,20 @@ test("expenses: deleting goes to the Trash; restoring puts it back (and the bank
   assert.ok(!d.expenses.some(x => x.id === "imp"));
   assert.deepEqual(d.trash.map(t => [t.type, t.item.id]), [["expense", "imp"]]);
   assert.ok(d.bank.ignored.includes("p-imp"), "its charge won't come back from the bank");
-  // In the Trash: tap it, restore it.
+  // In the Trash: its sheet has Delete Permanently (restoring is a swipe, not a button).
   await page.click('[data-act="expview"][data-id="trash"]');
   await page.click('.swipe-body[data-act="trashitem"][data-id="imp"]');
   await sleep(450);
-  assert.match(await page.locator(".layer").last().innerText(), /Groceries Co-op[\s\S]*Groceries[\s\S]*Restore[\s\S]*Delete Permanently/);
-  await page.locator(".layer").last().locator("#restore").click();
+  const text = await page.locator(".layer").last().innerText();
+  assert.match(text, /Groceries Co-op[\s\S]*Groceries[\s\S]*Delete Permanently/);
+  assert.doesNotMatch(text, /Restore/);
+  await page.locator(".layer").last().locator("#cancel").click();
   await sleep(450);
+  const tr = await page.locator('.swipe[data-kind="trash"][data-id="imp"] .swipe-body').boundingBox(), ty = tr.y + tr.height / 2;
+  await touch(page, '.swipe[data-kind="trash"][data-id="imp"] .swipe-body', [[300, ty], [280, ty], [250, ty], [220, ty]]);
+  await sleep(400);
+  await page.click('.swipe[data-kind="trash"][data-id="imp"] .swipe-del .sd');
+  await sleep(700);
   d = await saved();
   assert.ok(d.expenses.some(x => x.id === "imp") && !d.trash.length && !d.bank.ignored.includes("p-imp"));
 }, { data: withInbox(), keychain: KEYS }));
@@ -610,7 +612,9 @@ test("sheets close when swiped down anywhere on them", () => withApp(async ({ pa
 
 test("history: the line chart is called Line; titles start right under the status bar", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="hist"]');
-  assert.equal(await page.locator('[data-act="hview"][data-id="burn"]').innerText(), "Line");
+  assert.equal(await page.locator('[data-act="hview"][data-id="burn"]').getAttribute("aria-label"), "Line");
+  // All three History sub-tabs are icons, like Expenses'.
+  assert.deepEqual(await page.$$eval('[data-act="hview"]', b => b.map(x => !!x.querySelector("svg") && !x.textContent.trim())), [true, true, true]);
   assert.equal(await page.$eval("#view", v => getComputedStyle(v).paddingTop), "0px");   // the safe area is 0 in tests
 }));
 
@@ -652,10 +656,11 @@ test("history: the envelope list works as filter chips, the same on every chart"
   assert.equal((await on()).length, (await page.$$eval('#chips [data-act="legend"]', b => b.length)), "a new month starts unfiltered");
 }));
 
-test("history: month selector under the Spent card, readout under the chart; Breakdown filters the list", () => withApp(async ({ page }) => {
+test("history: month selector at the top, sub-tabs under the Spent card, readout under the chart; Breakdown filters the list", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="hist"]');
-  const order = await page.$$eval("#view .hero, #view .month, #view .card", e => e.map(x => x.className.split(" ")[0]));
-  assert.deepEqual(order, ["hero", "month", "card"]);
+  const order = await page.$$eval("#view .hero, #view .month, #view .hist-seg, #view .card", e => e.map(x => x.className.split(" ").pop()));
+  assert.deepEqual(order, ["month", "hero", "hist-seg", "card"]);
+  assert.equal(await page.locator(".card .seg").count(), 0, "the sub-tabs aren't inside the chart card");
   assert.equal(await page.locator(".chart-head").count(), 0);
   const y = sel => page.$eval(sel, e => e.getBoundingClientRect().top);
   assert.ok(await y("#chart") < await y("#readout") && await y("#readout") < await y("#chips"));
@@ -691,3 +696,184 @@ test("history: the Line chart's top follows the data, with no empty band above i
     await check("Groceries + Eating out");
   }, { data });
 });
+
+test("settings: Money Spent shows spent amounts on envelopes, not just bars", () => withApp(async ({ page, sheet }) => {
+  await page.click('.title-row [data-act="settings"]');
+  await sleep(450);
+  await sheet().locator('[data-bars="spent"]').click();
+  await sheet().locator("#done").click();
+  await sleep(400);
+  assert.equal(await page.locator(".hero-label").innerText(), "SPENT");
+  const g = page.locator('.env[data-id="g"]');
+  const data = makeData();
+  const spentG = data.expenses.filter(x => x.env === "g" && new Date(x.ts).getMonth() === M).reduce((a, x) => a + x.cents, 0);
+  const money = c => "$" + (c / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  assert.match(await g.locator(".amt").innerText(), new RegExp(`^\\${money(spentG)}\\s+spent$`));
+  assert.match(await g.locator(".meta").innerText(), new RegExp(`^\\${money(60000 - spentG)} left of \\$600\\.00$`));
+}));
+
+test("history: envelope filters are tiles with a check circle", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  const chip = page.locator('#chips [data-act="legend"][data-id="g"]');
+  assert.ok((await chip.boundingBox()).height >= 40, "big enough to tap");
+  assert.equal(await chip.locator(".chk svg").count(), 1, "checked");
+  await page.click('#chips [data-act="legend"][data-id="r"]');
+  assert.equal(await chip.locator(".chk svg").count(), 0, "filtered out: an empty ring");
+}));
+
+// Swipe a row to the right by `dx` points.
+async function swipeRight(page, selector, dx) {
+  const r = await page.locator(selector).boundingBox();
+  const y = r.y + r.height / 2, x = r.x + 20;
+  await touch(page, selector, [[x, y], ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => [x + dx * i / 8, y])]);
+  await sleep(450);
+}
+
+test("expenses: swipe right for a refund (filled in, still to approve); not on refunds, moves or the Trash", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  const sel = '.swipe[data-id="imp"] .swipe-body';
+  // A short swipe uncovers the green refund button.
+  await swipeRight(page, sel, 100);
+  assert.ok(await page.locator('.swipe[data-id="imp"].open-r').count(), "open on the left");
+  const bg = await page.locator('.swipe[data-id="imp"] .swipe-right').evaluate(e => getComputedStyle(e).backgroundColor);
+  assert.equal(bg, "rgb(52, 199, 89)", "green");
+  await page.click('.swipe[data-id="imp"] .swipe-right .sr');
+  await sleep(450);
+  assert.equal(await sheet().locator('[data-seg="refund"].on').count(), 1, "a refund");
+  assert.equal(await sheet().locator("#amt").innerText(), "+$25");
+  assert.equal(await sheet().locator("#title").inputValue(), "Groceries Co-op");
+  const n = (await saved()).expenses.length;
+  await sheet().locator("#ok").click();
+  await sleep(450);
+  const d = await saved();
+  assert.equal(d.expenses.length, n + 1);
+  assert.ok(d.expenses.some(x => x.cents === -2500 && x.env === "g" && x.title === "Groceries Co-op"));
+  // The refund itself, moves and trashed things can't be swiped right.
+  await page.click('[data-act="expview"][data-id="archive"]');
+  const refundRow = d.expenses.find(x => x.cents === -2500);
+  assert.equal(await page.locator(`.swipe[data-id="${refundRow.id}"][data-right]`).count(), 0);
+  assert.equal(await page.locator('.swipe-body[data-act="moveedit"]').count(), 0);
+  assert.equal(await page.locator(".swipe[data-right]").count(), d.expenses.filter(x => x.cents > 0).length);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("payments: pick an app in Settings; swiping far right makes a request link to share or copy", () => withApp(async ({ page, sheet, saved, ctx }) => {
+  await page.click('.title-row [data-act="settings"]');
+  await sleep(450);
+  assert.equal(await sheet().locator("#payval").innerText(), "Off");
+  await sheet().locator("#pay").click();
+  await sleep(450);
+  await sheet().locator('[data-name="venmo"]').fill("@sam-lee");
+  await sheet().locator('[data-name="paypal"]').fill("samlee");
+  await sheet().locator('[data-use="venmo"] .pay-name').click();
+  let d = await saved();
+  assert.deepEqual(d.settings.pay, { use: "venmo", names: { venmo: "@sam-lee", paypal: "samlee" } });
+  await sheet().locator("#done").click(); await sleep(400);
+  assert.equal(await sheet().locator("#payval").innerText(), "Venmo");
+  await sheet().locator("#done").click(); await sleep(400);
+
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  // Far right: the app's colour and mark, then the request sheet.
+  const sel = '.swipe[data-id="imp"] .swipe-body';
+  const r = await page.locator(sel).boundingBox(), y = r.y + r.height / 2;
+  await page.evaluate(async ({ sel, x0, y }) => {
+    const el = document.querySelector(sel);
+    const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t(x)], changedTouches: [t(x)] }));
+    fire("touchstart", x0);
+    for (let i = 1; i <= 10; i++) { fire("touchmove", x0 + 300 * i / 10); await new Promise(r => setTimeout(r, 16)); }
+    await new Promise(r => setTimeout(r, 250));   // the colour fades from green
+    window.__far = document.querySelector('.swipe[data-id="imp"]').classList.contains("far");
+    window.__bg = getComputedStyle(document.querySelector('.swipe[data-id="imp"] .swipe-right')).backgroundColor;
+    fire("touchend", x0 + 300);
+  }, { sel, x0: r.x + 20, y });
+  assert.equal(await page.evaluate(() => window.__far), true);
+  assert.equal(await page.evaluate(() => window.__bg), "rgb(0, 140, 255)", "Venmo blue");
+  await sleep(450);
+  assert.match(await sheet().innerText(), /Venmo · @sam-lee/);
+  await sheet().locator('[data-part="2"]').click();
+  assert.equal(await sheet().locator("#rlink").innerText(), "https://venmo.com/sam-lee?txn=pay&amount=12.50&note=Groceries+Co-op");
+  await sheet().locator("#share").click();
+  await sleep(500);
+  assert.deepEqual(ctx.shared, [["Groceries Co-op · $12.50\nhttps://venmo.com/sam-lee?txn=pay&amount=12.50&note=Groceries+Co-op"]]);
+
+  // Inbox charges get the request too (no refund), with whichever app is picked.
+  d = await saved(); d.settings.pay.use = "paypal";
+  await page.click('.title-row [data-act="settings"]'); await sleep(450);
+  await sheet().locator("#pay").click(); await sleep(450);
+  await sheet().locator('[data-use="paypal"] .pay-name').click();
+  await sheet().locator("#done").click(); await sleep(400);
+  await sheet().locator("#done").click(); await sleep(400);
+  await page.click('[data-act="expview"][data-id="inbox"]');
+  assert.equal(await page.locator('.swipe[data-id="c2"]').getAttribute("data-right"), "pay");
+  await swipeRight(page, '.swipe[data-id="c2"] .swipe-body', 80);
+  await page.click('.swipe[data-id="c2"] .swipe-right .sr');
+  await sleep(450);
+  await sheet().locator("#copy").click();
+  await sleep(400);
+  assert.deepEqual(ctx.copied, ["https://paypal.me/samlee/8.20"]);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("payments: Cash App links put the amount after the $cashtag", () => withApp(async ({ page, sheet, ctx }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="inbox"]');
+  await swipeRight(page, '.swipe[data-id="c2"] .swipe-body', 300);
+  assert.match(await sheet().locator("#rlink").innerText(), /^https:\/\/cash\.app\/\$lee\/8\.20$/);
+}, { data: Object.assign(withInbox(), { settings: { pay: { use: "cashapp", names: { cashapp: "$lee" } } } }), keychain: KEYS }));
+
+test("sheets: the page behind an open sheet stays put", () => withApp(async ({ page, sheet }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  await page.evaluate(() => scrollTo(0, 200));
+  await page.$eval('.title-row [data-act="settings"]', b => b.click());
+  await sleep(450);
+  assert.equal(await page.evaluate(() => document.body.classList.contains("locked")), true);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).position), "fixed");
+  await sheet().locator("#done").click();
+  await sleep(450);
+  assert.equal(await page.evaluate(() => document.body.classList.contains("locked")), false);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("payments: an app can be picked without a username, but Done waits for one", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('.title-row [data-act="settings"]');
+  await sleep(450);
+  await sheet().locator("#pay").click();
+  await sleep(450);
+  const done = () => sheet().locator("#done");
+  assert.equal(await done().isDisabled(), false, "Off is fine");
+  // Picked without a username: ticked, its box is ready for typing (placeholder in red), Done is off.
+  await sheet().locator('[data-use="cashapp"] .pay-name').click();
+  await sleep(200);
+  assert.equal(await sheet().locator('[data-use="cashapp"] .tick svg').count(), 1);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.name), "cashapp");
+  assert.equal(await sheet().locator('[data-name="cashapp"].need').count(), 1);
+  assert.equal(await done().isDisabled(), true);
+  // Tapping outside doesn't close it either.
+  const layers = await page.locator(".layer:not(.closing)").count();
+  await page.locator(".layer").last().locator(".backdrop").click({ position: { x: 20, y: 20 } });
+  await sleep(400);
+  assert.equal(await page.locator(".layer:not(.closing)").count(), layers);
+  // Typing one enables Done.
+  await sheet().locator('[data-name="cashapp"]').fill("$lee");
+  assert.equal(await done().isDisabled(), false);
+  assert.equal(await sheet().locator('[data-name="cashapp"].need').count(), 0);
+  await done().click();
+  await sleep(400);
+  assert.deepEqual((await saved()).settings.pay, { use: "cashapp", names: { cashapp: "$lee" } });
+  assert.equal(await page.locator(".layer:not(.closing)").count(), layers - 1);
+}));
+
+test("envelopes: the edit sheet has no Delete button; the ⊖ badge while rearranging deletes", () => withApp(async ({ page, sheet }) => {
+  await touch(page, '#envList .env[data-id="h"]', [[100, 300]], 600);   // hold to rearrange
+  await sleep(500);   // the app ignores taps for a moment after a hold
+  await page.$eval('#envList .env[data-id="h"] .main', e => e.click());   // it's jiggling, so tap without waiting for it to sit still
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "Edit Envelope");
+  assert.doesNotMatch(await sheet().innerText(), /Delete Envelope/);
+  await sheet().locator("#cancel").click();
+  await sleep(450);
+  await page.$eval('#envList .env[data-id="h"] .del', e => e.click());
+  await sleep(450);
+  assert.match(await sheet().innerText(), /Delete “Household”\?/);
+}));
