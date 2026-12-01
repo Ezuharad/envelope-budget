@@ -1,7 +1,10 @@
 // Envelope Budget for Scriptable (web UI + widget + Plaid)
 // icon-color: green; icon-glyph: envelope;
 //
-// Settings (gear, top right on every tab)
+// Copy dist/Envelope Budget.js into Scriptable: it's this file without the
+// comments (npm run build).
+//
+// Settings (gear on the title line of every tab)
 //   • Bars show: Money Left (full on the 1st, shrinking) or Money Spent.
 //   • Banks: each bank with its accounts. Tap one to turn off importing
 //     (it stays connected), reconnect, or disconnect.
@@ -20,7 +23,7 @@
 //     tap Done (or empty space) to finish.
 //   • Balances only count this month's expenses, so envelopes reset on the 1st.
 // History tab
-//   • Browse months. One burn-down chart covers every envelope: the line is
+//   • Browse months. The Line chart covers every envelope: the line is
 //     what's left overall, and the colored bands above it show which
 //     envelopes the money went to. Drag a finger across it to scrub.
 //   • Switch the chart card to Calendar to see each day's spending by
@@ -29,20 +32,24 @@
 //   • Breakdown shows the month's merchants as areas sized by spending,
 //     coloured by envelope. Untitled expenses and merchants too small to
 //     label go into each envelope's Misc. Tap an area for its expenses.
-//   • Tap a legend entry to hide / show that envelope on the chart.
+//   • The envelope list under the chart filters it: tap one to show only
+//     that envelope, tap more to add them, tap a picked one to drop it.
+//   • The month selector is under the Spent card; while you drag across the
+//     Line chart (or tap a day or area) the readout under the chart shows it.
 //   • Tap an envelope for its own chart and expenses. Tap an expense to edit
 //     it (amount, title, note, date, envelope); swipe left to delete.
-// Expenses tab
-//   • Every expense, newest first, grouped by month. Tap to edit, swipe left
-//     to delete.
-//
-// Inbox tab (bank import through Plaid)
-//   • Settings → Plaid Keys, then connect your card. New charges land in the
-//     Inbox each time the app opens (or pull down to sync). Tap one to put it
-//     in an envelope; the app can remember the merchant and sort future
-//     charges automatically. Swipe left to delete one.
-//   • Trash (the can next to To Sort): deleted charges, kept 30 days. Swipe
-//     left to restore one; tap it to sort it or delete it permanently.
+// Expenses tab (the red count is charges waiting in the Inbox)
+//   • Inbox: charges imported through Plaid (Settings → Plaid Keys, then
+//     connect your card). New ones arrive each time the app opens, or pull
+//     down to sync. Tap one to put it in an envelope or the Trash; "Always do
+//     this" makes it the rule for that merchant. Swipe left to delete one.
+//   • Archive: every expense and move, newest first, by month. Tap to edit,
+//     swipe left to delete. Under each title: the date, and icons for
+//     imported (card), added by hand (pencil) and pending (clock; pending
+//     ones are in italics).
+//   • Trash (the can): anything deleted, kept 30 days. Swipe left to restore;
+//     tap for more, including Delete Permanently.
+//   • Search looks through all three; closer and newer matches come first.
 //   • Keys and bank tokens are stored in the Keychain, not in data.json.
 //
 // Widget
@@ -58,7 +65,7 @@
 
 const CURRENCY = "$";
 // Shown at the bottom of Settings. Bump it with each change.
-const VERSION = "1.4";
+const VERSION = "1.9";
 
 // ================================================================ storage
 let fm;
@@ -113,8 +120,7 @@ html,body{margin:0;background:var(--bg);color:var(--label);font:17px/1.3 -apple-
 -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
 input{-webkit-user-select:text;user-select:text}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;touch-action:manipulation;cursor:pointer}
-#view{padding:calc(env(safe-area-inset-top) + 6px) 16px calc(100px + env(safe-area-inset-bottom));min-height:100vh}
-.nav{display:flex;justify-content:space-between;align-items:center;height:44px}
+#view{padding:env(safe-area-inset-top) 16px calc(100px + env(safe-area-inset-bottom));min-height:100vh}
 .link{color:var(--blue);font-size:17px;padding:10px 0}
 .link:disabled{color:var(--ter)}
 .bold{font-weight:600}
@@ -123,6 +129,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .large{font-size:34px;font-weight:700;letter-spacing:.3px;margin:0 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 .title-row .large{margin:0;min-width:0}
+.title-acts{display:flex;align-items:center;gap:6px;flex:none}
 .hero{background:var(--card);border-radius:14px;padding:16px}
 .hero-label{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
 .hero-amt{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px;margin:2px 0 0}
@@ -168,8 +175,8 @@ border-top:.5px solid var(--sep);padding:6px 0 max(env(safe-area-inset-bottom),1
 .chev:disabled{color:var(--ter)}
 .chev svg{width:11px;height:19px}
 .card{background:var(--card);border-radius:14px;padding:14px}
-.chart-head{display:flex;justify-content:space-between;font-size:13px;color:var(--sec);margin-bottom:6px;height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.chart-head b{color:var(--label);font-weight:600}
+.readout{font-size:13px;color:var(--sec);height:18px;margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.readout b{color:var(--label);font-weight:600}
 #chart svg{display:block;touch-action:none;overflow:visible}
 .legend{display:flex;gap:16px;font-size:12px;color:var(--sec);margin-top:8px}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;background:var(--line,var(--blue))}
@@ -237,7 +244,7 @@ max-height:calc(100% - env(safe-area-inset-top) - 56px)}
 .as-btn{width:100%;height:56px;font-size:20px;color:var(--blue);background:var(--card)}
 .as-btn.danger{color:var(--red)}.as-btn.cancel{font-weight:600;border-radius:14px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:1px;flex:none}
-.chips{display:flex;flex-direction:column;gap:7px;margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-direction:column;gap:7px;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
 .chips>span,.chips>button{display:flex;align-items:center;min-width:0;width:100%;text-align:left;font-size:inherit}
 .chips button{transition:opacity .15s}.chips .off{opacity:.4}
 .swipe-body[data-act]:active{background:linear-gradient(var(--fill),var(--fill)),var(--card)}
@@ -330,7 +337,10 @@ transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .pickenv .tick{display:flex;visibility:hidden}.pickenv .tick svg{color:var(--blue)}
 .pickenv button.on .tick{visibility:visible}
 .tm{position:relative;border-radius:10px;overflow:hidden}
-.inbox-seg button:last-child{display:grid;place-items:center}.inbox-seg svg{width:19px;height:19px;display:block}
+.exp-seg{margin:12px 0 14px}.exp-seg[hidden]{display:none}
+.exp-seg button{display:flex;align-items:center;justify-content:center;gap:5px;font-variant-numeric:tabular-nums}.exp-seg svg{width:20px;height:20px;display:block}.exp-seg button:first-child svg{width:24px;height:24px;margin:-2px 0}
+.mi{display:inline-flex;width:13px;height:13px;margin-right:5px;vertical-align:-2px;color:var(--sec)}.mi svg{width:13px;height:13px}
+.pend .name,.pend .amt{font-style:italic}
 .swipe-del.restore{background:var(--blue)}
 .trash-ico{display:flex;width:18px;margin-right:8px;flex:none;font-style:normal}.trash-ico svg{width:18px;height:18px;color:var(--sec)!important}
 .meta .trash-ico{display:inline-flex;width:12px;margin-right:5px;vertical-align:-1px}.meta .trash-ico svg{width:12px;height:12px}
@@ -354,7 +364,14 @@ function app(DATA, CUR, VER) {
   data.bank.items = data.bank.items || [];
   data.bank.inbox = data.bank.inbox || [];
   data.bank.ignored = data.bank.ignored || [];
-  data.bank.trash = data.bank.trash || [];   // deleted Inbox charges, kept 30 days: { ...row, trashedAt }
+  // The Trash: deleted Inbox charges, expenses and moves, kept 30 days.
+  // { type: "charge" | "expense" | "move", item, trashedAt }
+  data.trash = data.trash || [];
+  const trashMoved = !!data.bank.trash;
+  if (trashMoved) {   // files from 1.2–1.5 kept deleted charges under bank
+    for (const { trashedAt, ...item } of data.bank.trash) data.trash.push({ type: "charge", item, trashedAt });
+    delete data.bank.trash;
+  }
   data.bank.rules = data.bank.rules || {};
   data.bank.ruleNames = data.bank.ruleNames || {};
   data.settings = data.settings || {};   // { bars: "left" | "spent" }
@@ -442,6 +459,9 @@ function app(DATA, CUR, VER) {
     // Behind a sliding row: a can whose lid opens, and a turning "back" arrow.
     binLid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><path d="M4.5 6.5h15M9.5 6.5V4.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3v1.7"/></g><path d="M6.5 6.5l.9 12.6c.1 1 .9 1.9 2 1.9h5.2c1 0 1.9-.8 2-1.9l.9-12.6M10.2 10.5v6.5M13.8 10.5v6.5"/></svg>',
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g class="arr"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></svg>',
+    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="4.5" rx="1.2"/><path d="M4.7 9v9.3c0 .9.7 1.7 1.7 1.7h11.2c1 0 1.7-.8 1.7-1.7V9M10 12.6h4"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4.2L16 4.8a2.1 2.1 0 0 1 3 3L8.7 18.5zM14.2 6.6l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     tick: '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     spinner: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     bank: '<svg viewBox="0 0 28 28"><path d="M4 11L14 5l10 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 12v8M11.5 12v8M16.5 12v8M21 12v8M4 23h20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
@@ -512,9 +532,10 @@ function app(DATA, CUR, VER) {
 
   // ---------------------------------------------------------- state & render
   const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}</button>`;
-  // Large title with the Settings gear on the same line.
-  const title = name => `<div class="title-row"><h1 class="large">${name}</h1>${gearBtn()}</div>`;
-  const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, hidden: new Set(), inboxView: "sort", archQuery: "" };
+  // Large title at the top of each tab, with the Settings gear (and anything
+  // else given, like Done) on the same line.
+  const title = (name, extra = "") => `<div class="title-row"><h1 class="large">${name}</h1><span class="title-acts">${extra}${gearBtn()}</span></div>`;
+  const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, only: new Set(), expView: null, archQuery: "" };
   const view = $("#view");
 
   // Open sheets that show app data refresh themselves after every change.
@@ -524,8 +545,7 @@ function app(DATA, CUR, VER) {
     liveSheets.forEach(f => f());
     document.body.classList.toggle("edit", state.edit);
     if (state.tab === "env") view.innerHTML = envHTML();
-    else if (state.tab === "arch") view.innerHTML = archHTML();
-    else if (state.tab === "inbox") view.innerHTML = inboxHTML();
+    else if (state.tab === "arch") view.innerHTML = expensesHTML();
     else { view.innerHTML = histHTML(); mountHist(); }
     renderTabbar();
   }
@@ -534,8 +554,7 @@ function app(DATA, CUR, VER) {
     $("#tabbar").innerHTML =
       `<button data-act="tab" data-id="env" class="${state.tab === "env" ? "on" : ""}">${I.env}<span>Envelopes</span></button>` +
       `<button data-act="tab" data-id="hist" class="${state.tab === "hist" ? "on" : ""}">${I.chart}<span>History</span></button>` +
-      `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}">${I.list}<span>Expenses</span></button>` +
-      `<button data-act="tab" data-id="inbox" class="${state.tab === "inbox" ? "on" : ""}"><span class="ico">${I.inbox}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Inbox</span></button>`;
+      `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}"><span class="ico">${I.list}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Expenses</span></button>`;
   }
 
   // Bars show what's left: full at the start of the month, shrinking as
@@ -558,9 +577,7 @@ function app(DATA, CUR, VER) {
       return { e, budget, spent, left: budget - spent };
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0), tl = tb - ts;
-    const nav = `<header class="nav">
-      <button class="link" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button></header>
-      ${title("Envelopes")}`;
+    const nav = title("Envelopes", `<button class="link bold" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>`);
     if (!rows.length) return nav + `<div class="empty">${I.env}<b>No envelopes yet</b>Create one for each thing you budget for, like groceries or rent.<br><button class="pill" data-act="add">Create Envelope</button></div>`;
     return nav + `
       <section class="hero">
@@ -593,12 +610,12 @@ function app(DATA, CUR, VER) {
       return { e, budget, spent, left: budget - spent };
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0);
-    return `<header class="nav"></header>${title("History")}
-      <div class="month">
+    const month = `<div class="month"${rows.length ? ' style="margin:10px 0 0"' : ""}>
         <button class="chev" data-act="prev" aria-label="Previous month">${I.left}</button>
         <div>${MONTHS[m]} ${y}</div>
         <button class="chev" data-act="next" aria-label="Next month" ${atNow ? "disabled" : ""}>${I.right}</button>
-      </div>
+      </div>`;
+    return `${title("History")}
       ${rows.length ? `
       <section class="hero">
         <div class="hero-label">Spent</div>
@@ -606,86 +623,118 @@ function app(DATA, CUR, VER) {
         <div class="hero-sub">of ${fmt(tb)} · ${fmt(Math.abs(tb - ts))} ${tb - ts < 0 ? "over" : "left"}</div>
         ${meter(ts, tb, tone(tb - ts, tb, y, m))}
       </section>
+      ${month}
       <div class="card" style="margin-top:10px">
         <div class="seg">
-          <button data-act="hview" data-id="burn" class="${state.histView === "burn" ? "on" : ""}">Burn-down</button>
+          <button data-act="hview" data-id="burn" class="${state.histView === "burn" ? "on" : ""}">Line</button>
           <button data-act="hview" data-id="cal" class="${state.histView === "cal" ? "on" : ""}">Calendar</button>
           <button data-act="hview" data-id="area" class="${state.histView === "area" ? "on" : ""}">Breakdown</button>
         </div>
-        <div class="chart-head"><span>${({ cal: "Spending by day", area: "Spending by merchant" })[state.histView] || "Remaining by day"}</span><span id="readout"></span></div>
         <div id="chart"></div>
         ${state.histView !== "burn" ? "" : `<div class="legend" style="--line:var(--label)"><span><i></i>Left overall</span><span><i class="ideal"></i>Even pace</span></div>`}
+        <div class="readout" id="readout"></div>
         <div class="chips" id="chips"></div>
       </div>
-      <div id="daylist"></div>` : `<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
+      <div id="daylist"></div>` : `${month}<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
   }
 
-  // One expense row (Expenses tab and the calendar's day list). withEnv adds
-  // the envelope's color and name.
-  function expRow(x, withEnv) {
-    const d = new Date(x.ts), env = withEnv && envById(x.env);
-    const meta = [
-      env ? dot(env) + esc(env.name) : "",
-      x.plaidId ? "Imported" : "",
-      `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`,
-      x.plaidId ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-      x.note ? esc(x.note) : "",
-    ].filter(Boolean).join(" · ");
-    return `<div class="swipe" data-id="${x.id}">
-      <button class="swipe-del" data-act="expdel" data-id="${x.id}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
-      <div class="swipe-body" data-act="expedit" data-id="${x.id}">
+  // Under a row's title: the envelope (colour and name), small icons for how
+  // it got here (card = imported, pencil = added by hand, clock = pending; in
+  // search results also a tray or can for the Inbox or Trash), then the date.
+  const ico = (svg, label) => `<i class="mi" role="img" aria-label="${label}">${svg}</i>`;
+  function metaLine({ env, imported, pending, ts, where }) {
+    const d = new Date(ts);
+    return (env ? `${dot(env)}${esc(env.name)} · ` : "") +
+      (where === "inbox" ? ico(I.inbox, "In Inbox") : where === "trash" ? ico(I.trash, "In Trash") : "") +
+      (imported === undefined ? "" : imported ? ico(I.card, "Imported") : ico(I.pencil, "Added by hand")) +
+      (pending ? ico(I.clock, "Pending") : "") +
+      `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+  }
+  // What's behind a row: a can to delete, or (in the Trash) an arrow to restore.
+  const behind = (kind, act, id) => kind === "trash"
+    ? `<button class="swipe-del restore" data-act="restore" data-id="${esc(id)}" aria-label="Restore"><span class="sd">${I.undo}</span></button>`
+    : `<button class="swipe-del" data-act="${act}" data-id="${esc(id)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>`;
+
+  // One expense (Archive, Trash, search, and History's lists). withEnv adds
+  // the envelope's colour.
+  function expRow(x, withEnv, kind = "", where) {
+    const env = withEnv && envById(x.env), trash = kind === "trash";
+    return `<div class="swipe" data-id="${x.id}"${trash ? ' data-kind="trash"' : ""}>${behind(kind, "expdel", x.id)}
+      <div class="swipe-body${x.pending ? " pend" : ""}" data-act="${trash ? "trashitem" : "expedit"}" data-id="${x.id}">
         <div class="main"><div class="name" style="font-weight:400">${esc(x.title || (x.cents < 0 ? "Refund" : "Expense"))}</div>
-        <div class="meta">${meta}</div></div>
+        <div class="meta">${metaLine({ env, imported: !!x.plaidId, pending: x.pending, ts: x.ts, where })}</div></div>
         <div class="amt ${x.cents < 0 ? "green" : ""}">${x.cents < 0 ? "+" + fmt(-x.cents) : fmt(x.cents)}</div>
       </div></div>`;
   }
 
-  // A move between envelopes, shown in the Expenses list.
-  function moveRow(v) {
-    const d = new Date(v.ts), a = envById(v.from), b = envById(v.to);
-    const meta = ["Move", `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`, v.note ? esc(v.note) : ""].filter(Boolean).join(" · ");
-    return `<div class="swipe" data-id="${v.id}">
-      <button class="swipe-del" data-act="expdel" data-id="${v.id}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
-      <div class="swipe-body" data-act="moveedit" data-id="${v.id}">
+  // A move between envelopes.
+  function moveRow(v, kind = "", where) {
+    const a = envById(v.from), b = envById(v.to), trash = kind === "trash";
+    return `<div class="swipe" data-id="${v.id}"${trash ? ' data-kind="trash"' : ""}>${behind(kind, "expdel", v.id)}
+      <div class="swipe-body" data-act="${trash ? "trashitem" : "moveedit"}" data-id="${v.id}">
         <div class="main"><div class="name" style="font-weight:400">${dot(a)}${esc(a.name)} → ${dot(b)}${esc(b.name)}</div>
-        <div class="meta">${meta}</div></div>
+        <div class="meta">${metaLine({ ts: v.ts, where })}</div></div>
         <div class="amt moved">${fmt(v.cents)}</div>
       </div></div>`;
   }
 
-  // Expenses tab: everything (plus moves), newest first, grouped by month,
-  // with a search bar on top.
-  function archHTML() {
-    const head = `<header class="nav"></header>${title("Expenses")}`;
-    if (!data.expenses.length && !data.moves.length)
-      return head + `<div class="empty">${I.list}<b>No expenses yet</b>Expenses you add to any envelope show up here.</div>`;
-    return head + `<div class="search">${I.search}
+  // Expenses tab: Inbox (imported charges to sort), Archive (everything in
+  // envelopes) and Trash, under one search bar that looks through all three.
+  const expView = () => state.expView || (bank.inbox.length ? "inbox" : "archive");
+  function expensesHTML() {
+    const v = expView(), n = bank.inbox.length, q = state.archQuery.trim();
+    return title("Expenses") + `<div class="search">${I.search}
         <input id="q" type="search" placeholder="Search" value="${esc(state.archQuery)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-        <button class="clear" data-act="qclear" aria-label="Clear search"${state.archQuery ? "" : " hidden"}>${I.xcircle}</button></div>
-      <div id="archList">${archListHTML()}</div>`;
+        <button class="clear" data-act="qclear" aria-label="Clear search"${q ? "" : " hidden"}>${I.xcircle}</button></div>
+      <div class="seg exp-seg" id="expSeg"${q ? " hidden" : ""}>
+        <button data-act="expview" data-id="inbox" class="${v === "inbox" ? "on" : ""}" aria-label="Inbox${n ? `, ${n} to sort` : ""}">${I.inbox}${n ? `<span>${n > 99 ? "99+" : n}</span>` : ""}</button>
+        <button data-act="expview" data-id="archive" class="${v === "archive" ? "on" : ""}" aria-label="Archive">${I.archive}</button>
+        <button data-act="expview" data-id="trash" class="${v === "trash" ? "on" : ""}" aria-label="Trash">${I.trash}</button></div>
+      <div id="archList"${q ? ' style="margin-top:14px"' : ""}>${expListHTML()}</div>`;
   }
-  function archListHTML() {
-    let items = [...data.expenses.map(x => ({ k: "x", x })), ...data.moves.map(x => ({ k: "m", x }))];
-    const q = state.archQuery.trim();
-    if (q) items = items.filter(it => searchMatch(it, q));
-    if (!items.length) return `<div class="empty" style="padding:28px 20px"><b>No matches</b></div>`;
-    items.sort((a, b) => b.x.ts - a.x.ts);
-    const groups = [];
+  function expListHTML() {
+    if (state.archQuery.trim()) return searchHTML();
+    const v = expView();
+    return v === "inbox" ? inboxListHTML() : v === "trash" ? trashListHTML() : archiveListHTML();
+  }
+  function archiveListHTML() {
+    if (!data.expenses.length && !data.moves.length)
+      return `<div class="empty">${I.list}<b>No expenses yet</b>Expenses you add to any envelope show up here.</div>`;
+    return byMonth([...data.expenses.map(x => ({ k: "x", x })), ...data.moves.map(x => ({ k: "m", x }))],
+      i => i.k === "x" ? expRow(i.x, true) : moveRow(i.x), i => i.x.ts);
+  }
+
+  // Search: every word has to match; closer matches and recent ones come first.
+  function searchHTML() {
+    const q = state.archQuery.trim(), now = Date.now();
+    const charge = r => ({ title: r.merchant, note: "", env: null, cents: r.cents, ts: dateTs(r.date), plaidId: r.id, pending: r.pending });
+    const items = [
+      ...data.expenses.map(x => ({ k: "x", x, where: "archive" })),
+      ...data.moves.map(x => ({ k: "m", x, where: "archive" })),
+      ...bank.inbox.map(r => ({ k: "c", x: charge(r), r, where: "inbox" })),
+      ...data.trash.map(t => t.type === "charge" ? { k: "c", x: charge(t.item), r: t.item, t, where: "trash" }
+        : { k: t.type === "move" ? "m" : "x", x: t.item, t, where: "trash" }),
+    ];
+    const hits = [];
     for (const it of items) {
-      const d = new Date(it.x.ts), k = keyOf(d.getFullYear(), d.getMonth());
-      if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, d, items: [] });
-      groups[groups.length - 1].items.push(it);
+      const score = searchScore(it, q);
+      if (score) hits.push({ it, rank: score / (1 + Math.max(0, now - it.x.ts) / (60 * 864e5)) });
     }
-    return groups.map(g => `
-      <div class="section-title">${MONTHS[g.d.getMonth()]} ${g.d.getFullYear()}</div>
-      <div class="group">${g.items.map(i => i.k === "x" ? expRow(i.x, true) : moveRow(i.x)).join("")}</div>`).join("");
+    if (!hits.length) return `<div class="empty" style="padding:28px 20px"><b>No matches</b></div>`;
+    hits.sort((a, b) => b.rank - a.rank || b.it.x.ts - a.it.x.ts);
+    return `<div class="group">${hits.map(({ it }) =>
+      it.k === "c" ? chargeRow(it.r, it.where === "trash" ? "trash" : "inbox", it.where)
+      : it.k === "m" ? moveRow(it.x, it.where === "trash" ? "trash" : "", it.where === "trash" ? "trash" : undefined)
+      : expRow(it.x, true, it.where === "trash" ? "trash" : "", it.where === "trash" ? "trash" : undefined)).join("")}</div>`;
   }
 
   // ---------------------------------------------------------- search
   // Every word of the query has to match something about the entry: its
-  // title, note, envelope, month/day/year, or amount. Words of 5+ letters
-  // allow a typo in titles, notes and envelope names (two for 8+ letters).
-  // A number next to a month name ("nov 18") is read as a day.
+  // title, note, envelope, month/day/year, amount, or where it is. Words of 5+
+  // letters allow a typo in titles, notes and envelope names (two for 8+
+  // letters). A number next to a month name ("nov 18") is read as a day.
+  // Each word scores how closely it matched: exact 3, start of a word 2,
+  // inside a word 1.5, with a typo 1.
   function lev(a, b) {
     const m = a.length, n = b.length;
     let prev = Array.from({ length: n + 1 }, (_, j) => j);
@@ -700,9 +749,9 @@ function app(DATA, CUR, VER) {
   function searchFields(it) {
     const x = it.x, d = new Date(x.ts), mi = d.getMonth(), D = d.getDate(), Y = d.getFullYear();
     const name = id => (envById(id) || {}).name || "";
-    const text = (it.k === "x"
-      ? [x.title, x.note, name(x.env), x.cents < 0 ? "refund" : "expense", x.plaidId ? "imported" : ""]
-      : [name(x.from), name(x.to), x.note, "move moved transfer"]).join(" ").toLowerCase().replace(/[’']/g, "");
+    const text = (it.k === "m" ? [name(x.from), name(x.to), x.note, "move moved transfer"]
+      : [x.title, x.note, name(x.env), x.cents < 0 ? "refund" : "expense", x.plaidId ? "imported" : "", x.pending ? "pending" : ""])
+      .concat(it.where === "trash" ? "trash deleted" : it.where === "inbox" ? "inbox" : "").join(" ").toLowerCase().replace(/[’']/g, "");
     const words = text.split(/[^a-z0-9&]+/).filter(Boolean);
     const months = [MONTHS[mi].toLowerCase(), MONTHS[mi].slice(0, 3).toLowerCase()];
     const dates = [String(D), String(Y), `${mi + 1}/${D}`, `${pad(mi + 1)}/${pad(D)}`, `${mi + 1}/${D}/${Y}`, `${mi + 1}/${D}/${String(Y).slice(2)}`,
@@ -710,31 +759,39 @@ function app(DATA, CUR, VER) {
     const a = Math.abs(x.cents) / 100;
     return { words, months, day: String(D), dates, amt: a.toFixed(2), whole: String(Math.floor(a)) };
   }
-  function tokenMatch(t, f, dayOnly) {
+  function tokenScore(t, f, dayOnly) {
     t = t.replace(/[’']/g, "").replace(/^\$/, "").replace(/,/g, "");
-    if (!t) return true;
-    if (/^\d+$/.test(t)) return dayOnly ? f.day === t || f.dates.includes(t) && t.length === 4 : f.dates.includes(t) || f.whole === t || f.words.includes(t);
-    if (/^\d*\.\d*$/.test(t)) return f.amt.startsWith(t.startsWith(".") ? f.whole + t : t);
-    if (/\d[\/-]/.test(t)) return f.dates.some(x => x === t || x.startsWith(t));
-    for (const w of f.words) if (w.startsWith(t) || (t.length >= 3 && w.includes(t))) return true;
-    if (t.length >= 3 && f.months.some(w => w.startsWith(t))) return true;
+    if (!t) return 1;
+    if (/^\d+$/.test(t)) return (dayOnly ? f.day === t || f.dates.includes(t) && t.length === 4 : f.dates.includes(t) || f.whole === t || f.words.includes(t)) ? 3 : 0;
+    if (/^\d*\.\d*$/.test(t)) return f.amt.startsWith(t.startsWith(".") ? f.whole + t : t) ? 3 : 0;
+    if (/\d[\/-]/.test(t)) return f.dates.some(x => x === t || x.startsWith(t)) ? 3 : 0;
+    let best = 0;
+    for (const w of f.words) best = Math.max(best, w === t ? 3 : w.startsWith(t) ? 2 : t.length >= 3 && w.includes(t) ? 1.5 : 0);
+    if (best) return best;
+    if (t.length >= 3 && f.months.some(w => w.startsWith(t))) return 2;
     if (t.length >= 5) {
       const tol = t.length >= 8 ? 2 : 1;
-      for (const w of f.words) if (lev(t, w) <= tol || (w.length > t.length && lev(t, w.slice(0, t.length)) <= tol)) return true;
+      for (const w of f.words) if (lev(t, w) <= tol || (w.length > t.length && lev(t, w.slice(0, t.length)) <= tol)) return 1;
     }
-    return false;
+    return 0;
   }
   const isMonth = t => t.length >= 3 && MONTHS.some(m => m.toLowerCase().startsWith(t));
-  function searchMatch(it, q) {
+  // 0 if any word doesn't match; otherwise the sum of the words' scores.
+  function searchScore(it, q) {
     const f = searchFields(it), toks = q.toLowerCase().split(/\s+/).filter(Boolean);
     const dayOnly = toks.some(isMonth);
-    return toks.every(t => tokenMatch(t, f, dayOnly));
+    let total = 0;
+    for (const t of toks) { const v = tokenScore(t, f, dayOnly); if (!v) return 0; total += v; }
+    return total;
   }
   document.addEventListener("input", e => {
     if (e.target.id !== "q") return;
     state.archQuery = e.target.value;
     const c = $(".search .clear"); if (c) c.hidden = !state.archQuery;
-    $("#archList").innerHTML = archListHTML();
+    const searching = !!state.archQuery.trim();
+    $("#expSeg").hidden = searching;
+    $("#archList").style.marginTop = searching ? "14px" : "";
+    $("#archList").innerHTML = expListHTML();
   });
   document.addEventListener("keydown", e => { if (e.target.id === "q" && e.key === "Enter") e.target.blur(); });
 
@@ -748,18 +805,20 @@ function app(DATA, CUR, VER) {
     const days = daysIn(y, m), last = rem.length - 1;
     const tops = bands.length ? bands[bands.length - 1].top : [];
     const top = Math.max(budget, ...rem, ...tops, 100), bottom = Math.min(0, ...rem);
-    // Round steps ($1, 2, 2.5 or 5 × a power of ten) with 3–6 of them, picking
-    // whichever wastes the least room. Below zero gets whole steps too, so
-    // small overspending doesn't squeeze its label into the $0 line.
+    // Labels at round steps ($1, 2, 2.5 or 5 × a power of ten), 3–6 of them.
+    // The top follows the data (plus a little headroom) instead of rounding up
+    // to the next step, which could leave an empty band above the chart.
+    // Below zero gets whole steps, so small overspending doesn't squeeze its
+    // label into the $0 line.
     let best = null;
     for (let mag = 1; mag <= 1e9; mag *= 10) for (const k of [1, 2, 2.5, 5]) {
-      const step = k * mag * 100, lo = Math.floor(bottom / step) * step, hi = Math.ceil(top / step) * step, n = Math.round((hi - lo) / step);
+      const step = k * mag * 100, lo = Math.floor(bottom / step) * step, n = Math.floor((top - lo) / step + 1e-9);
       if (n < 3 || n > 6) continue;
-      const waste = (hi - lo) - (top - bottom);
-      if (!best || waste < best.waste) best = { step, lo, hi, waste };
+      const waste = bottom - lo, score = waste * 10 + Math.abs(n - 5) * step * 0.01;
+      if (!best || score < best.score) best = { step, lo, score };
     }
-    if (!best) best = { step: (top - bottom) / 4, lo: bottom, hi: top };
-    const maxV = best.hi, minV = best.lo;
+    if (!best) best = { step: (top - bottom) / 4, lo: bottom };
+    const minV = best.lo, maxV = top + (top - minV) * 0.04;
     const L = 46, R = 8, T = 10, B = 22, pw = W - L - R, ph = H - T - B;
     const X = d => L + d / days * pw, Y = v => T + (maxV - v) / (maxV - minV) * ph;
     const f = n => n.toFixed(1);
@@ -767,7 +826,7 @@ function app(DATA, CUR, VER) {
 
     let s = "";
     const ticks = [];
-    for (let v = minV; v <= maxV + 1e-6; v += best.step) ticks.push(Math.round(v));
+    for (let v = minV; v <= top + 1e-6; v += best.step) ticks.push(Math.round(v));
     for (const v of ticks) {
       s += `<line class="${v === 0 && minV < 0 ? "c-zero" : "c-grid"}" x1="${L}" x2="${W - R}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>`;
       s += `<text class="c-lbl" x="${L - 6}" y="${f(Y(v) + 3.5)}" text-anchor="end">${fmt(v, true)}</text>`;
@@ -821,7 +880,7 @@ function app(DATA, CUR, VER) {
       for (let d = 1; d <= last; d++) cum.push(cum[d - 1] + byDay[d]);
       return { e, cum, byDay };
     });
-    const series = all.filter(s => !state.hidden.has(s.e.id));
+    const series = all.filter(s => shown(s.e.id));
     const budget = series.reduce((a, s) => a + budgetFor(s.e, y, m), 0);
     const rem = [];
     for (let d = 0; d <= last; d++) rem.push(budget - series.reduce((a, s) => a + s.cum[d], 0));
@@ -846,9 +905,13 @@ function app(DATA, CUR, VER) {
     });
   }
 
-  // Legend entries on the History charts are toggles: tap to hide / show.
+  // The envelope list under the History charts works as filter chips. With
+  // none picked, everything shows; tapping one shows only it; tapping more
+  // adds them; tapping a picked one drops it (and with none left, everything
+  // shows again).
+  const shown = id => !state.only.size || state.only.has(id);
   const legendRow = (e, cents) => {
-    const off = state.hidden.has(e.id);
+    const off = !shown(e.id);
     const d = off ? `<span class="dot" style="box-shadow:inset 0 0 0 1.5px ${col(e)}"></span>` : dot(e);
     return `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">${d}<em>${esc(e.name)}</em><b>${fmt(cents)}</b></button>`;
   };
@@ -861,7 +924,7 @@ function app(DATA, CUR, VER) {
     const today = isCur(y, m) ? new Date().getDate() : 0;
     const future = d => isCur(y, m) && d > today;
     const all = envelopesForMonth(y, m).map(e => ({ e, byDay: dailyTotals(e.id, y, m).byDay }));
-    const series = all.filter(s => !state.hidden.has(s.e.id));
+    const series = all.filter(s => shown(s.e.id));
     const dayTotal = d => series.reduce((a, s) => a + s.byDay[d], 0);
     const sel = state.calDay && state.calDay <= days ? state.calDay : null;
 
@@ -928,7 +991,7 @@ function app(DATA, CUR, VER) {
     if (dl) {
       const exps = !sel ? [] : data.expenses.filter(x => {
         const d = new Date(x.ts);
-        return d.getFullYear() === y && d.getMonth() === m && d.getDate() === sel && !state.hidden.has(x.env);
+        return d.getFullYear() === y && d.getMonth() === m && d.getDate() === sel && shown(x.env);
       }).sort((a, b) => b.ts - a.ts);
       dl.innerHTML = !sel ? "" : `<div class="section-title">${MONTHS[m]} ${sel}</div>` + (exps.length
         ? `<div class="group">${exps.map(x => expRow(x, true)).join("")}</div>`
@@ -1002,7 +1065,7 @@ function app(DATA, CUR, VER) {
       s.merchants.sort((a, b) => b.cents - a.cents);
       s.cents = s.merchants.reduce((a, g) => a + g.cents, 0);
     }
-    const series = all.filter(s => !state.hidden.has(s.e.id) && s.cents > 0).sort((a, b) => b.cents - a.cents);
+    const series = all.filter(s => shown(s.e.id) && s.cents > 0).sort((a, b) => b.cents - a.cents);
     const total = series.reduce((a, s) => a + s.cents, 0);
     const sel = state.areaSel;
     let cells = "";
@@ -1024,7 +1087,8 @@ function app(DATA, CUR, VER) {
     const pick = sel && series.find(s => s.e.id === envId), g = pick && pick.merchants.find(x => x.k === key);
     if (!g) state.areaSel = null;
     readout.innerHTML = g ? `${esc(g.name)} · <b>${fmt(g.cents)}</b>` : `${MONTHS[m]} · <b>${fmt(total)}</b>`;
-    chips.innerHTML = all.map(s => legendRow(s.e, s.net)).join("");
+    // Like tapping a calendar day: the list shows just what's picked.
+    chips.innerHTML = g ? legendRow(pick.e, g.cents) : all.map(s => legendRow(s.e, s.net)).join("");
     if (dl) {
       const exps = !g ? [] : expensesFor(envId, y, m).filter(x => g.keys.has(merchantOf(x, pick.e))).sort((a, b) => b.ts - a.ts);
       dl.innerHTML = !g ? "" : `<div class="section-title">${dot(pick.e)}${esc(g.name)}</div><div class="group">${exps.map(x => expRow(x, false)).join("")}</div>`;
@@ -1035,12 +1099,15 @@ function app(DATA, CUR, VER) {
   // The page never talks to Plaid directly: it asks the Scriptable side,
   // which holds the keys in the Keychain, and merges what comes back.
   const bank = data.bank;
-  // Trash keeps deleted charges for 30 days.
+  // The Trash keeps things for 30 days.
   const TRASH_DAYS = 30;
   {
-    const keep = bank.trash.filter(r => (r.trashedAt || 0) > Date.now() - TRASH_DAYS * 864e5);
-    if (keep.length !== bank.trash.length) { bank.trash = keep; save(); }
+    const keep = data.trash.filter(t => (t.trashedAt || 0) > Date.now() - TRASH_DAYS * 864e5);
+    if (keep.length !== data.trash.length || trashMoved) { data.trash = keep; save(); }
   }
+  const trashEntry = id => data.trash.find(t => t.item.id === id);
+  // A trashed charge, or a trashed expense that came from it.
+  const trashedFrom = plaidId => data.trash.find(t => t.type === "charge" ? t.item.id === plaidId : t.item.plaidId === plaidId);
   const bankState = { configured: false, syncing: false, ready: false, pending: null };
   const merchantKey = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
   const monthStart = () => { const { y, m } = nowYM(); return `${y}-${pad(m + 1)}-01`; };
@@ -1072,32 +1139,37 @@ function app(DATA, CUR, VER) {
         const ex = data.expenses.find(x => x.plaidId === t.pending_id);
         if (ex) {
           if (ex.cents === ex.plaidCents) ex.cents = t.cents;
-          ex.plaidId = t.id; ex.plaidCents = t.cents; return;
+          ex.plaidId = t.id; ex.plaidCents = t.cents;
+          if (t.pending) ex.pending = true; else delete ex.pending;
+          return;
         }
         const k = bank.inbox.findIndex(x => x.id === t.pending_id);
         if (k >= 0) bank.inbox.splice(k, 1);
         if (bank.ignored.includes(t.pending_id)) {
           bank.ignored.push(t.id);
-          const tr = bank.trash.find(x => x.id === t.pending_id);
-          if (tr) Object.assign(tr, { id: t.id, cents: t.cents, date: t.date, pending: t.pending });
+          const tr = trashedFrom(t.pending_id);
+          if (tr && tr.type === "charge") Object.assign(tr.item, { id: t.id, cents: t.cents, date: t.date, pending: t.pending });
+          else if (tr) { tr.item.plaidId = t.id; delete tr.item.pending; }
           return;
         }
       }
       if (bank.ignored.includes(t.id)) {
-        const tr = bank.trash.find(x => x.id === t.id);
-        if (tr) Object.assign(tr, { merchant: t.merchant, cents: t.cents, date: t.date, pending: t.pending });
+        const tr = trashedFrom(t.id);
+        if (tr && tr.type === "charge") Object.assign(tr.item, { merchant: t.merchant, cents: t.cents, date: t.date, pending: t.pending });
         return;
       }
       const ex = data.expenses.find(x => x.plaidId === t.id);
       if (ex) {
         if (modified && ex.cents === ex.plaidCents) ex.cents = t.cents;
-        ex.plaidCents = t.cents; return;
+        ex.plaidCents = t.cents;
+        if (t.pending) ex.pending = true; else delete ex.pending;
+        return;
       }
       const row = { id: t.id, item_id: it.item_id, account_id: t.account_id, merchant: t.merchant, cents: t.cents, date: t.date, pending: t.pending };
       const k = bank.inbox.findIndex(x => x.id === t.id);
       if (k >= 0) { bank.inbox[k] = row; return; }
       const ruled = bank.rules[merchantKey(t.merchant)], env = ruled && envById(ruled);
-      if (ruled === "trash") { bank.ignored.push(t.id); bank.trash.push({ ...row, trashedAt: Date.now() }); n.trashed++; }
+      if (ruled === "trash") { bank.ignored.push(t.id); data.trash.push({ type: "charge", item: row, trashedAt: Date.now() }); n.trashed++; }
       else if (env && !env.deleted) { addFromBank(row, env.id); n.auto++; }
       else { bank.inbox.push(row); n.inbox++; }
     };
@@ -1106,7 +1178,7 @@ function app(DATA, CUR, VER) {
     for (const id of res.removed || []) {
       const k = bank.inbox.findIndex(x => x.id === id);
       if (k >= 0) bank.inbox.splice(k, 1);
-      bank.trash = bank.trash.filter(x => x.id !== id);
+      data.trash = data.trash.filter(x => x !== trashedFrom(id));
       const before = data.expenses.length;
       data.expenses = data.expenses.filter(x => x.plaidId !== id);
       n.removed += before - data.expenses.length;
@@ -1117,14 +1189,15 @@ function app(DATA, CUR, VER) {
   }
 
   function addFromBank(row, envId) {
-    data.expenses.push({ id: uid(), env: envId, cents: row.cents, title: row.merchant, note: "", ts: dateTs(row.date), plaidId: row.id, plaidCents: row.cents });
+    data.expenses.push({ id: uid(), env: envId, cents: row.cents, title: row.merchant, note: "", ts: dateTs(row.date), plaidId: row.id, plaidCents: row.cents,
+      ...(row.pending ? { pending: true } : {}) });
   }
 
   async function syncBank(manual) {
     if (!bankState.configured || bankState.syncing) return;
     const items = bank.items.filter(i => !i.disabled && (!i.error || !needsLogin(i.error.error_code) || manual));
     if (!items.length) { if (manual) toast("Nothing to sync"); return; }
-    bankState.syncing = true; if (state.tab === "inbox") render();
+    bankState.syncing = true; if (state.tab === "arch") render();
     try {
       const results = await plaid("sync", { items: items.map(i => ({ item_id: i.item_id, cursor: i.cursor })) });
       const total = { inbox: 0, auto: 0, trashed: 0, removed: 0 };
@@ -1170,7 +1243,7 @@ function app(DATA, CUR, VER) {
         bank.items.push({ item_id: r.item_id, name: r.name, since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
       }
       save(); toast(`Connected ${r.name}`);
-      state.tab = "inbox"; render();
+      state.tab = "arch"; state.expView = "inbox"; render();
       setTimeout(() => syncBank(true), 1500);
     }
   }
@@ -1180,56 +1253,47 @@ function app(DATA, CUR, VER) {
     catch (e) { toast(plaidMsg(e)); }
   }
 
-  function inboxHTML() {
-    const head = `<header class="nav"></header>${title("Inbox")}`;
-    if (!bankState.ready) return head + `<div class="empty">Loading…</div>`;
-    if (!bankState.configured) return head + `<div class="empty">${I.bank}<b>Import from your bank</b>
+  // Inbox sub-tab: set-up prompts until a bank is connected, then the charges.
+  function inboxListHTML() {
+    if (!bankState.ready) return `<div class="empty">Loading…</div>`;
+    if (!bankState.configured) return `<div class="empty">${I.bank}<b>Import from your bank</b>
       Connect your card through Plaid and new charges will show up here to sort into envelopes.<br>
       <button class="pill" data-act="plaidkeys">Set Up Plaid</button></div>`;
-    const pending = pendingBanner();
-    // Nothing connected yet: one prompt, no sub-tabs.
-    if (!bank.items.length && !bank.trash.length) return head + pending + `<div class="empty">${I.bank}<b>Connect your card</b>
+    if (!bank.items.length) return pendingBanner() + `<div class="empty">${I.bank}<b>Connect your card</b>
       <button class="pill" data-act="bankconnect">Connect a Card</button></div>`;
-    const n = bank.inbox.length, trash = state.inboxView === "trash";
-    const seg = `<div class="seg inbox-seg" style="margin:0 0 14px">
-        <button data-act="inboxview" data-id="sort" class="${trash ? "" : "on"}">To Sort${n ? ` (${n})` : ""}</button>
-        <button data-act="inboxview" data-id="trash" class="${trash ? "on" : ""}" aria-label="Trash">${I.trash}</button></div>`;
-    return head + seg + pending + (trash ? trashListHTML() : sortListHTML());
+    return pendingBanner() + sortListHTML();
   }
   const pendingBanner = () => bankState.pending ? `<div class="banner">
       <div><b>Finished signing in?</b>Plaid didn't report back yet.</div>
       <button class="pill small" data-act="bankfinish">Check Again</button></div>` : "";
 
-  // Charges grouped under month headings, newest first.
-  function byMonth(rows, rowHTML) {
+  // Rows under month headings, newest first. tsOf gives a row's time.
+  function byMonth(rows, rowHTML, tsOf) {
     const groups = [];
-    for (const r of rows.slice().sort((a, b) => b.date.localeCompare(a.date))) {
-      const k = r.date.slice(0, 7);
-      if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, rows: [] });
+    for (const r of rows.slice().sort((a, b) => tsOf(b) - tsOf(a))) {
+      const d = new Date(tsOf(r)), k = keyOf(d.getFullYear(), d.getMonth());
+      if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, d, rows: [] });
       groups[groups.length - 1].rows.push(r);
     }
-    return groups.map((g, i) => {
-      const [Y, M] = g.k.split("-").map(Number);
-      return `<div class="section-title"${i ? "" : ' style="margin-top:4px"'}>${MONTHS[M - 1]} ${Y}</div><div class="group">${g.rows.map(rowHTML).join("")}</div>`;
-    }).join("");
+    return groups.map((g, i) => `<div class="section-title"${i ? "" : ' style="margin-top:4px"'}>${MONTHS[g.d.getMonth()]} ${g.d.getFullYear()}</div>
+      <div class="group">${g.rows.map(rowHTML).join("")}</div>`).join("");
   }
-  // One imported charge (To Sort and Trash).
-  function chargeRow(r, kind) {
-    const [, M, D] = r.date.split("-").map(Number);
-    const meta = [`${MONTHS[M - 1].slice(0, 3)} ${D}`, r.pending ? "Pending" : "", esc(acctLabel(bankItem(r.item_id), r.account_id))].filter(Boolean).join(" · ");
-    const back = kind === "trash" ? `<button class="swipe-del restore" data-act="restore" data-id="${esc(r.id)}" aria-label="Restore"><span class="sd">${I.undo}</span></button>`
-      : `<button class="swipe-del" data-act="inboxdel" data-id="${esc(r.id)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>`;
-    return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}">${back}
-      <div class="swipe-body" data-act="${kind === "trash" ? "trashitem" : "sort"}" data-id="${esc(r.id)}">
-        <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div><div class="meta">${meta}</div></div>
+  // One imported charge (Inbox, Trash, search).
+  function chargeRow(r, kind, where) {
+    return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}">${behind(kind, "inboxdel", r.id)}
+      <div class="swipe-body${r.pending ? " pend" : ""}" data-act="${kind === "trash" ? "trashitem" : "sort"}" data-id="${esc(r.id)}">
+        <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div>
+        <div class="meta">${metaLine({ imported: true, pending: r.pending, ts: dateTs(r.date), where })}</div></div>
         <div class="amt ${r.cents < 0 ? "green" : ""}">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
         <span class="disclosure">${I.disc}</span></div></div>`;
   }
 
-  // Trash: deleted charges for 30 days. Swipe left to restore; tap for more.
+  // Trash sub-tab: deleted charges, expenses and moves for 30 days. Swipe left
+  // to restore; tap for more.
+  const trashTs = t => t.type === "charge" ? dateTs(t.item.date) : t.item.ts;
   function trashListHTML() {
-    if (!bank.trash.length) return `<div class="empty" style="padding:28px 20px">${I.trash}<b>Trash is empty</b></div>`;
-    return byMonth(bank.trash, r => chargeRow(r, "trash"));
+    if (!data.trash.length) return `<div class="empty" style="padding:28px 20px">${I.trash}<b>Trash is empty</b></div>`;
+    return byMonth(data.trash, t => t.type === "charge" ? chargeRow(t.item, "trash") : t.type === "move" ? moveRow(t.item, "trash") : expRow(t.item, true, "trash"), trashTs);
   }
 
   // Settings → Banks: every connection with its accounts under it. Tap either
@@ -1283,14 +1347,15 @@ function app(DATA, CUR, VER) {
     $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
   }
 
-  // "To Sort" sub-tab: imported charges waiting for an envelope.
+  // Imported charges waiting for an envelope, under a warning if a bank
+  // needs signing in again.
   function sortListHTML() {
     const broken = bank.items.filter(it => !it.disabled && it.error && needsLogin(it.error.error_code));
     const warn = broken.length ? `<div class="banner">
         <div><b>${esc(broken[0].name)}</b>${broken.length > 1 ? `and ${broken.length - 1} more need` : "Needs"} you to sign in again.</div>
         <button class="pill small" data-act="bankreconnect" data-id="${broken[0].item_id}">Reconnect</button></div>` : "";
     if (!bank.inbox.length) return warn + `<div class="empty" style="padding:28px 20px">${I.check}<b>All caught up</b></div>`;
-    return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"));
+    return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
   }
 
   function confirmUnlink(id) {
@@ -1309,13 +1374,13 @@ function app(DATA, CUR, VER) {
     };
   }
 
-  // Pull down at the top of the Inbox to sync.
+  // Pull down at the top of Expenses to sync.
   (function pullToRefresh() {
     const ind = document.createElement("div");
     ind.id = "ptr"; ind.innerHTML = I.spinner;
     document.body.appendChild(ind);
     let p = null;
-    const can = () => state.tab === "inbox" && bankState.configured && bank.items.length && !bankState.syncing;
+    const can = () => state.tab === "arch" && bankState.configured && bank.items.length && !bankState.syncing;
     const show = (d, spin) => {
       ind.style.transform = `translate(-50%, ${Math.min(d, 90) * 0.6 - 40}px) rotate(${spin ? 0 : d * 3}deg)`;
       ind.style.opacity = Math.min(1, d / 70);
@@ -1352,12 +1417,13 @@ function app(DATA, CUR, VER) {
     document.addEventListener("touchcancel", end);
   })();
 
-  // Assign an imported charge to an envelope (or ignore it).
+  // Put an imported charge in an envelope or the Trash; the switch makes
+  // that the rule for the merchant (and applies it to its other waiting charges).
   function sortSheet(id) {
     const r = bank.inbox.find(x => x.id === id); if (!r) return;
     const envs = active();
     const key = merchantKey(r.merchant);
-    let remember = true;
+    let remember = false;
     const [Y, M, D] = r.date.split("-").map(Number);
     const { sheet, close } = openSheet(`
       <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
@@ -1367,7 +1433,7 @@ function app(DATA, CUR, VER) {
       <div class="form-title" style="margin-top:4px">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
         : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
-      <label class="toggle"><span>Always put “${esc(r.merchant)}” here</span><input type="checkbox" id="remember" checked><i></i></label>
+      <label class="toggle"><span>Always do this for “${esc(r.merchant)}”</span><input type="checkbox" id="remember"><i></i></label>
       <button class="danger-btn" id="totrash" style="margin-top:14px">Move to Trash</button>`);
     $("#cancel", sheet).onclick = close;
     $("#remember", sheet).onchange = e => { remember = e.target.checked; };
@@ -1386,7 +1452,16 @@ function app(DATA, CUR, VER) {
       save(); close(); render();
       toast(`${r.merchant} → ${env.name}${extra ? ` (+${extra} more)` : ""}`);
     });
-    $("#totrash", sheet).onclick = () => { trashCharge(id); save(); close(); render(); toast("Moved to Trash"); };
+    $("#totrash", sheet).onclick = () => {
+      trashCharge(id);
+      let extra = 0;
+      if (remember) {
+        bank.rules[key] = "trash"; bank.ruleNames[key] = r.merchant;
+        for (const o of bank.inbox.filter(x => merchantKey(x.merchant) === key)) { trashCharge(o.id); extra++; }
+      }
+      save(); close(); render();
+      toast(`Moved to Trash${extra ? ` (+${extra} more)` : ""}`);
+    };
   }
 
   // ---------------------------------------------------------- settings
@@ -1469,7 +1544,7 @@ function app(DATA, CUR, VER) {
         bankState.configured = true;
         if (r.reset) { bank.items = []; bank.inbox = []; }
         save(); close();
-        if (!was) state.tab = "inbox";
+        if (!was) { state.tab = "arch"; state.expView = "inbox"; }
         render(); toast("Plaid keys saved");
         if (onChange) onChange();
       } catch (err) { toast(plaidMsg(err)); saveBtn.disabled = false; saveBtn.textContent = "Save"; }
@@ -1504,18 +1579,22 @@ function app(DATA, CUR, VER) {
       const all = Object.keys(bank.rules);
       if (!all.length) return `<div class="empty" style="padding:28px 20px"><b>No remembered merchants</b></div>`;
       const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
-      const keys = all.filter(k => !toks.length || toks.every(t => tokenMatch(t, ruleFields(k), false)))
+      const keys = all.filter(k => !toks.length || toks.every(t => tokenScore(t, ruleFields(k), false)))
         .sort((a, b) => ruleOrder(a) - ruleOrder(b) || ruleName(a).localeCompare(ruleName(b)));
       if (!keys.length) return `<div class="empty" style="padding:28px 20px"><b>No matches</b></div>`;
-      return `<div class="group">${keys.map(k => {
-        const dest = ruleDest(k), ok = dest === "trash" || (dest && !dest.deleted);
-        const where = dest === "trash" ? `<i class="trash-ico">${I.trash}</i>Trash` : ok ? dot(dest) + esc(dest.name) : "No envelope";
-        return `<div class="swipe" data-id="${esc(k)}" data-kind="rule">
+      // A heading for each envelope (then Trash, then merchants whose envelope is gone).
+      const sections = [];
+      for (const k of keys) {
+        const dest = ruleDest(k), sk = dest === "trash" ? "trash" : dest && !dest.deleted ? dest.id : "none";
+        if (!sections.length || sections[sections.length - 1].sk !== sk) sections.push({ sk,
+          head: sk === "trash" ? `<i class="trash-ico">${I.trash}</i>Trash` : sk === "none" ? "No envelope" : dot(dest) + esc(dest.name), keys: [] });
+        sections[sections.length - 1].keys.push(k);
+      }
+      return sections.map((sec, i) => `<div class="section-title" style="display:flex;align-items:center${i ? "" : ";margin-top:4px"}">${sec.head}</div>
+        <div class="group">${sec.keys.map(k => `<div class="swipe" data-id="${esc(k)}" data-kind="rule">
           <button class="swipe-del" data-forget="${esc(k)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
-          <div class="swipe-body" data-rule="${esc(k)}" data-act=""><div class="main"><div class="name" style="font-weight:400">${esc(ruleName(k))}</div>
-          <div class="meta ${ok ? "" : "neg"}">${where}</div></div>
-          <span class="disclosure">${I.disc}</span></div></div>`;
-      }).join("")}</div>`;
+          <div class="swipe-body" data-rule="${esc(k)}" data-act=""><div class="main"><div class="name" style="font-weight:400">${esc(ruleName(k))}</div></div>
+          <span class="disclosure">${I.disc}</span></div></div>`).join("")}</div>`).join("");
     };
     const { sheet, close, live } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title">Merchants</div><button class="link bold" id="done">Done</button></div>
@@ -1594,7 +1673,7 @@ function app(DATA, CUR, VER) {
       for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
     } catch (e) {}
     bankState.ready = true;
-    if (state.tab === "inbox") render(); else renderTabbar();
+    if (state.tab === "arch") render(); else renderTabbar();
     syncBank(false);
   }
 
@@ -1608,15 +1687,23 @@ function app(DATA, CUR, VER) {
 
   // ---------------------------------------------------------- taps
   let suppressUntil = 0;
+  // Switching a sub-tab (or month) keeps the page where it is: the page keeps
+  // at least its current height until you change tabs, so nothing jumps.
+  function inPlace(fn) {
+    const y = scrollY;
+    view.style.minHeight = `${y + innerHeight}px`;
+    fn();
+    scrollTo(0, y);
+  }
   const actions = {
-    tab: id => { state.tab = id; state.edit = false; render(); scrollTo(0, 0); },
+    tab: id => { state.tab = id; state.edit = false; view.style.minHeight = ""; render(); scrollTo(0, 0); },
     edit: () => setEdit(false),
     add: () => envelopeSheet(null),
     env: id => state.edit ? envelopeSheet(id) : expenseSheet(id),
     del: id => confirmDelete(id),
-    prev: () => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; render(); },
-    next: () => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; render(); },
-    hview: id => { state.histView = id; state.calDay = state.areaSel = null; render(); },
+    prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only.clear(); render(); }),
+    next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only.clear(); render(); }),
+    hview: id => inPlace(() => { state.histView = id; state.calDay = state.areaSel = null; render(); }),
     area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
     calday: id => { const d = Number(id); state.calDay = state.calDay === d ? null : d; mountCalendar(); },
     expdel: id => deleteExpense(id),
@@ -1624,18 +1711,25 @@ function app(DATA, CUR, VER) {
     plaidkeys: () => plaidKeysSheet(),
     bank: id => bankSheet(id),
     inboxdel: id => deleteCharge(id),
-    restore: id => restoreCharge(id),
+    restore: id => restoreFromTrash(id),
     trashitem: id => trashSheet(id),
     bankconnect: () => connectBank(),
     bankreconnect: id => connectBank(id),
     bankfinish: () => finishPending(),
-    inboxview: id => { state.inboxView = id; render(); },
+    expview: id => inPlace(() => { state.expView = id; render(); }),
     sort: id => sortSheet(id),
     expedit: id => { const x = data.expenses.find(e => e.id === id); if (x) expenseSheet(x.env, x); },
-    qclear: () => { state.archQuery = ""; const q = $("#q"); if (q) q.value = ""; $(".search .clear").hidden = true; $("#archList").innerHTML = archListHTML(); },
+    qclear: () => { state.archQuery = ""; render(); },
     moveedit: id => { const v = data.moves.find(e => e.id === id); if (v) expenseSheet(v.from, null, v); },
     legend: id => {
-      state.hidden.has(id) ? state.hidden.delete(id) : state.hidden.add(id);
+      if (!state.only.size) state.only.add(id);
+      else if (state.only.has(id)) state.only.delete(id);
+      else {
+        state.only.add(id);
+        // Every envelope picked is the same as none picked.
+        const { y, m } = state.hist;
+        if (envelopesForMonth(y, m).every(e => state.only.has(e.id))) state.only.clear();
+      }
       mountHist();
     },
   };
@@ -1821,7 +1915,7 @@ function app(DATA, CUR, VER) {
   function swipeDelete(el) {
     const k = el.dataset.kind, id = el.dataset.id;
     if (k === "inbox") deleteCharge(id);
-    else if (k === "trash") restoreCharge(id);
+    else if (k === "trash") restoreFromTrash(id);
     else if (k === "rule") forgetRule(id);
     else deleteExpense(id);
   }
@@ -1835,68 +1929,87 @@ function app(DATA, CUR, VER) {
     const r = bank.inbox.find(x => x.id === id);
     if (!bank.ignored.includes(id)) bank.ignored.push(id);
     bank.inbox = bank.inbox.filter(x => x.id !== id);
-    if (r && !bank.trash.some(x => x.id === id)) bank.trash.push({ ...r, trashedAt: Date.now() });
+    if (r && !trashEntry(id)) data.trash.push({ type: "charge", item: r, trashedAt: Date.now() });
   }
+  // So do deleted expenses and moves (an imported expense's charge stays ignored).
+  function trashExpense(id) {
+    const x = data.expenses.find(e => e.id === id), v = !x && data.moves.find(e => e.id === id);
+    if (x) {
+      if (x.plaidId && !bank.ignored.includes(x.plaidId)) bank.ignored.push(x.plaidId);
+      data.expenses = data.expenses.filter(e => e !== x);
+      data.trash.push({ type: "expense", item: x, trashedAt: Date.now() });
+    } else if (v) {
+      data.moves = data.moves.filter(e => e !== v);
+      data.trash.push({ type: "move", item: v, trashedAt: Date.now() });
+    }
+  }
+  // Take something out of the Trash (it's no longer ignored by syncs).
   function untrash(id) {
-    const r = bank.trash.find(x => x.id === id); if (!r) return null;
-    bank.trash = bank.trash.filter(x => x.id !== id);
-    bank.ignored = bank.ignored.filter(x => x !== id);
-    const { trashedAt, ...row } = r;
-    return row;
+    const t = trashEntry(id); if (!t) return null;
+    data.trash = data.trash.filter(x => x !== t);
+    const pid = t.type === "charge" ? id : t.item.plaidId;
+    if (pid) bank.ignored = bank.ignored.filter(x => x !== pid);
+    return t;
   }
-  // Swiped away in To Sort: into the Trash.
+  // Back where it came from: the Inbox, an envelope, or the moves.
+  function putBack(t) {
+    if (t.type === "charge") bank.inbox.push(t.item);
+    else if (t.type === "expense") data.expenses.push(t.item);
+    else data.moves.push(t.item);
+  }
+  // Swiped away in the Inbox: into the Trash.
   function deleteCharge(id) { trashCharge(id); save(); collapseRow("inbox", id, render); }
-  function restoreCharge(id) {
-    const row = untrash(id); if (!row) return;
-    bank.inbox.push(row); save(); collapseRow("trash", id, render);
+  function restoreFromTrash(id) {
+    const t = untrash(id); if (!t) return;
+    putBack(t); save(); collapseRow("trash", id, render);
+  }
+  function deleteExpense(id) {
+    const el = document.querySelector(`.swipe:not([data-kind])[data-id="${CSS.escape(id)}"]`);
+    trashExpense(id);
+    save();
+    removeRow(el, render);
   }
 
-  // A charge in the Trash: put it in an envelope, restore it, or delete it for good.
+  // Something in the Trash: restore it, delete it for good, or (a charge) put
+  // it straight into an envelope.
   function trashSheet(id) {
-    const r = bank.trash.find(x => x.id === id); if (!r) return;
-    const [, M, D] = r.date.split("-").map(Number), envs = active(), acct = acctLabel(bankItem(r.item_id), r.account_id);
-    const gone = new Date((r.trashedAt || Date.now()) + TRASH_DAYS * 864e5);
+    const t = trashEntry(id); if (!t) return;
+    const gone = new Date((t.trashedAt || Date.now()) + TRASH_DAYS * 864e5);
+    const x = t.item, charge = t.type === "charge", move = t.type === "move";
+    const envs = active(), when = new Date(charge ? dateTs(x.date) : x.ts);
+    const name = charge ? x.merchant : move ? "Move" : x.title || (x.cents < 0 ? "Refund" : "Expense");
+    const env = !charge && !move && envById(x.env), acct = charge && acctLabel(bankItem(x.item_id), x.account_id);
+    const where = move ? `${esc(envById(x.from).name)} → ${esc(envById(x.to).name)}` : env ? esc(env.name) : acct ? esc(acct) : "";
     const { sheet, close } = openSheet(`
       <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
-        <div class="sheet-title">${esc(r.merchant)}</div><span></span></div>
-      <div class="amount" style="font-size:44px">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
-      <div class="after">${MONTHS[M - 1]} ${D}${r.pending ? " · Pending" : ""}${acct ? " · " + esc(acct) : ""}</div>
-      <div class="form-title" style="margin-top:4px">Put it in</div>
+        <div class="sheet-title">${esc(name)}</div><span></span></div>
+      <div class="amount" style="font-size:44px">${x.cents < 0 && !move ? "+" + fmt(-x.cents) : fmt(Math.abs(x.cents))}</div>
+      <div class="after">${MONTHS[when.getMonth()]} ${when.getDate()}${x.pending ? " · Pending" : ""}${where ? " · " + where : ""}</div>
+      ${charge ? `<div class="form-title" style="margin-top:4px">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
-        : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
-      <button class="add-btn" id="restore">Restore to Inbox</button>
+        : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}` : ""}
+      <button class="add-btn" id="restore">${charge ? "Restore to Inbox" : "Restore"}</button>
       <button class="danger-btn" id="purge" style="margin-top:14px">Delete Permanently</button>
       <div class="note" style="text-align:center">Deleted for good on ${MONTHS[gone.getMonth()].slice(0, 3)} ${gone.getDate()}</div>`);
     $("#cancel", sheet).onclick = close;
     sheet.addEventListener("click", e => {
       const b = e.target.closest("[data-env]"); if (!b) return;
-      const env = envById(b.dataset.env), row = untrash(id);
-      addFromBank(row, env.id);
-      save(); close(); render(); toast(`${r.merchant} → ${env.name}`);
+      const env = envById(b.dataset.env);
+      addFromBank(untrash(id).item, env.id);
+      save(); close(); render(); toast(`${x.merchant} → ${env.name}`);
     });
-    $("#restore", sheet).onclick = () => { bank.inbox.push(untrash(id)); save(); close(); render(); toast("Restored to Inbox"); };
+    $("#restore", sheet).onclick = () => { putBack(untrash(id)); save(); close(); render(); toast(charge ? "Restored to Inbox" : "Restored"); };
     $("#purge", sheet).onclick = () => {
       close();
       setTimeout(() => {
         const a = openSheet(`
-          <div class="as-group"><div class="as-msg"><b>Delete “${esc(r.merchant)}” permanently?</b>This can't be undone.</div>
+          <div class="as-group"><div class="as-msg"><b>Delete “${esc(name)}” permanently?</b>This can't be undone.</div>
           <button class="as-btn danger" id="yes">Delete Permanently</button></div>
           <button class="as-btn cancel" id="no">Cancel</button>`, "as");
         $("#no", a.sheet).onclick = a.close;
-        $("#yes", a.sheet).onclick = () => { a.close(); bank.trash = bank.trash.filter(x => x.id !== id); save(); render(); toast("Deleted"); };
+        $("#yes", a.sheet).onclick = () => { a.close(); data.trash = data.trash.filter(e => e !== t); save(); render(); toast("Deleted"); };
       }, 250);
     };
-  }
-
-  function deleteExpense(id) {
-    const el = document.querySelector(`.swipe[data-id="${id}"]`);
-    const gone = data.expenses.find(x => x.id === id);
-    // Don't let a later bank update bring back an imported charge you deleted.
-    if (gone && gone.plaidId) data.bank.ignored.push(gone.plaidId);
-    data.expenses = data.expenses.filter(x => x.id !== id);
-    data.moves = data.moves.filter(v => v.id !== id);
-    save();
-    removeRow(el, render);
   }
 
   // ---------------------------------------------------------- sheets
@@ -1925,23 +2038,36 @@ function app(DATA, CUR, VER) {
       setTimeout(() => layer.remove(), 320);
     };
     $(".backdrop", layer).addEventListener("click", close);
-    // swipe the sheet down to dismiss
-    let sy = null, dy = 0;
+    // Swipe down anywhere on the sheet to dismiss it. If it's scrolled, it
+    // scrolls back to the top first; sideways swipes (sliding a row) are left alone.
+    let drag = null;
     sheet.addEventListener("touchstart", e => {
-      if (cls || !e.target.closest(".grabber,.sheet-head,.amount,.after")) return;
-      sy = e.touches[0].clientY; dy = 0; sheet.style.transition = "none";
+      if (cls || e.touches.length > 1) return;
+      drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, dy: 0 };
     }, { passive: true });
     sheet.addEventListener("touchmove", e => {
-      if (sy === null) return;
-      dy = Math.max(0, e.touches[0].clientY - sy);
-      sheet.style.transform = `translateY(${dy}px)`;
-      e.preventDefault();
+      if (!drag) return;
+      const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+      if (!drag.on) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) || dy < 0 || sheet.scrollTop > 0) { drag = null; return; }
+        drag.on = true; drag.y = t.clientY; sheet.style.transition = "none";
+        if (document.activeElement && sheet.contains(document.activeElement)) document.activeElement.blur();
+      }
+      drag.dy = Math.max(0, t.clientY - drag.y);
+      sheet.style.transform = `translateY(${drag.dy}px)`;
+      if (e.cancelable) e.preventDefault();
     }, { passive: false });
-    sheet.addEventListener("touchend", () => {
-      if (sy === null) return;
-      sy = null; sheet.style.transition = ""; sheet.style.transform = "";
-      if (dy > 110) close();
-    });
+    const endDrag = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      if (!d.on) return;
+      sheet.style.transition = ""; sheet.style.transform = "";
+      suppressUntil = Date.now() + 300;
+      if (d.dy > 110) close();
+    };
+    sheet.addEventListener("touchend", endDrag);
+    sheet.addEventListener("touchcancel", endDrag);
     // live(fn): fn runs after every render while the sheet is open.
     const live = fn => { liveSheets.add(fn); hooks.push(() => liveSheets.delete(fn)); };
     return { sheet, close, live };
@@ -2078,10 +2204,10 @@ function app(DATA, CUR, VER) {
         const back = mv ? `${fmt(mv.cents)} will go back to ${esc(envById(mv.from).name)}.` : `${fmt(Math.abs(ex.cents))} will go back to ${esc(envById(ex.env).name)}.`;
         const a = openSheet(`
           <div class="as-group"><div class="as-msg"><b>Delete ${what}?</b>${back}</div>
-          <button class="as-btn danger" id="yes">Delete ${mv ? "Move" : "Expense"}</button></div>
+          <button class="as-btn danger" id="yes">Move to Trash</button></div>
           <button class="as-btn cancel" id="no">Cancel</button>`, "as");
         $("#no", a.sheet).onclick = a.close;
-        $("#yes", a.sheet).onclick = () => { a.close(); deleteExpense(rec.id); toast("Deleted"); };
+        $("#yes", a.sheet).onclick = () => { a.close(); deleteExpense(rec.id); toast("Moved to Trash"); };
       }, 250);
     };
   }
@@ -2388,13 +2514,33 @@ function wBadge(parent, n) {
   t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1;
   b.addSpacer();
 }
+// Rough width of text in points (SF Pro): narrow spaces and punctuation,
+// wide capitals; bold is a little wider. Errs on the wide side.
+function wTextW(str, size, weight = "regular") {
+  let em = 0;
+  for (const c of str) em += c === " " ? 0.28 : /[.,:']/.test(c) ? 0.3 : c === "-" ? 0.42 : /[A-Z]/.test(c) ? 0.7 : /[0-9$]/.test(c) ? 0.64 : c === "…" ? 1 : 0.57;
+  return em * size * (weight === "bold" ? 1.08 : weight === "semibold" ? 1.04 : 1) + 2;
+}
+// Text that must fit `room` points: the largest size up to `size` that fits,
+// never below `min` (then it's shortened with "…"). iOS can shrink text by
+// itself, but in a fixed-width row it may instead centre it and cut off both
+// ends, so it's sized here.
+const wFitSize = (str, room, size, weight) => Math.min(size, Math.floor((room - 2) / (wTextW(str, 1, weight) - 2) * 2) / 2);
+function wFit(parent, str, room, size, min, color, weight) {
+  const sz = Math.max(min, wFitSize(str, room, size, weight));
+  while (str.length > 1 && wTextW(str, sz, weight) > room) str = str.slice(0, -2).trimEnd() + "…";
+  return wText(parent, str, sz, color, weight);
+}
+
 // Caption row: the caption, then a warning if a bank needs signing in again
-// and the Inbox count.
-function wCaption(parent, caption, width, s) {
+// and the Inbox count. With both showing on a narrow widget, "Left to
+// spend" becomes "Left" rather than tiny text.
+function wCaption(parent, caption, width, s, short) {
   const row = parent.addStack(); row.centerAlignContent(); row.size = new Size(width, 0);
-  const extra = (s.signIn ? 18 : 0) + (s.toSort ? wBadgeW(s.toSort) + 4 : 0);
-  const cap = row.addStack(); cap.size = new Size(Math.max(30, width - extra), 0);
-  wText(cap, caption.toUpperCase(), 11, WC.sec, "semibold"); cap.addSpacer();
+  const extra = (s.signIn ? 18 : 0) + (s.toSort ? wBadgeW(s.toSort) + 4 : 0), room = width - extra - 4;
+  let text = caption.toUpperCase();
+  if (short && wFitSize(text, room, 11, "semibold") < 9.5) text = short.toUpperCase();
+  wFit(row, text, room, 11, 9.5, WC.sec, "semibold");
   row.addSpacer();
   if (s.signIn) {
     try {
@@ -2407,10 +2553,10 @@ function wCaption(parent, caption, width, s) {
 }
 
 // "Left to spend" block (or one envelope's version of it).
-function wHeader(parent, { caption, left, budget, spent, sub, width, big, s }) {
-  wCaption(parent, caption, width, s);
+function wHeader(parent, { caption, short, left, budget, spent, sub, width, big, s }) {
+  wCaption(parent, caption, width, s, short);
   parent.addSpacer(1);
-  wText(parent, wFmt(left), big, left < 0 ? WC.red : WC.label, "bold");
+  wFit(parent, wFmt(left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
   if (sub) wText(parent, sub, 12, WC.sec);
   parent.addSpacer(6);
   wMeter(parent, width, wFrac(spent, budget), wTone(left, budget), spent > budget);
@@ -2469,7 +2615,7 @@ function buildWidget(d, family, param) {
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
   const subject = one
     ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent }
-    : { caption: "Left to spend", left: s.left, budget: s.budget, spent: s.spent };
+    : { caption: "Left to spend", short: "Left", left: s.left, budget: s.budget, spent: s.spent };
 
   // ---- Lock Screen
   if (family === "accessoryInline") {

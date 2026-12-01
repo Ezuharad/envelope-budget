@@ -143,3 +143,27 @@ test("widget bars can show money spent", async () => {
   const track2 = find(w2, n => n.k === "stack" && n.size && n.size.height === 6);
   assert.equal(track2.kids.filter(k => k.k === "stack").length, 0, "empty bar when nothing is spent");
 });
+
+test("captions and amounts are sized to fit, never left to iOS to shrink (which can cut off the start)", async () => {
+  const caption = w => find(w, n => n.k === "text" && /^[A-Z][A-Z .’'…-]*$/.test(n.t) && n.font.weight === 600 && n.font.size <= 11);
+  for (const [screenName, screen] of Object.entries(SCREENS)) {
+    for (const family of ["small", "medium", "large"]) {
+      for (const bank of [false, true]) {
+        const w = await buildWidget({ data: bank ? withBank(makeData()) : makeData(), family, screen });
+        const c = caption(w);
+        assert.ok(c, `${family} ${screenName}: caption`);
+        assert.ok(c.font.size >= 9.5, `${family} ${screenName}: caption ${c.font.size}pt`);
+        assert.ok(["LEFT TO SPEND", "LEFT"].includes(c.t), `${family} ${screenName}: "${c.t}"`);
+        // With room, the full caption; "LEFT" only when the badge and warning crowd it.
+        if (!bank) assert.equal(c.t, "LEFT TO SPEND", `${family} ${screenName}`);
+        if (family === "large") assert.equal(c.t, "LEFT TO SPEND");
+      }
+    }
+  }
+  // An envelope's name is shortened with "…" rather than cut off.
+  const data = withBank(makeData());
+  data.envelopes[2].name = "Eating out with friends and family";
+  const w = await buildWidget({ data, family: "medium", parameter: "Eating out with friends and family" });
+  const c = caption(w);
+  assert.match(c.t, /^EATING.*…$/);
+});

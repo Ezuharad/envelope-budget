@@ -41,7 +41,8 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     // the remembered merchant is sorted automatically, the card payment skipped.
     assert.match(await page.locator(".bank").innerText(), /Chase[\s\S]*in the app/);
     await page.waitForFunction(() => /4 in Inbox/.test(document.querySelector("#stats").textContent));
-    await app.locator('[data-id="inbox"]').click();
+    await app.locator('[data-act="tab"][data-id="arch"]').click();
+    await app.locator('[data-act="expview"][data-id="inbox"]').click();
     assert.deepEqual(await inbox(), ["Amazon", "Netflix", "Sweetgreen", "Target"]);
     const d = await page.evaluate(() => __sim.readData());
     assert.ok(d.expenses.some(x => x.title === "Trader Joe's" && x.cents === 3862 && x.env === "g"), "auto-sorted");
@@ -57,7 +58,7 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     await page.locator("#log").getByText("9 added").waitFor({ timeout: 10000 });   // its first sync
     await app.locator(".layer #done").last().click();
     await app.locator(".layer #done").first().click();
-    await app.locator('[data-act="inboxview"]').first().click();     // To Sort
+    await app.locator('[data-act="expview"][data-id="inbox"]').click();
     await app.locator('.swipe-body[data-act="sort"]:has-text("Chipotle")').waitFor({ timeout: 10000 });
     assert.match(await page.locator(".bank").nth(1).innerText(), /Wells Fargo/);
 

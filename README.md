@@ -3,15 +3,14 @@
 An envelope budgeting app for [Scriptable](https://scriptable.app) on iPhone, with a home screen widget and optional bank import through Plaid.
 
 - **Envelopes:** a monthly budget per category. Bars start full on the 1st and shrink as you spend (or, in Settings, fill up as you spend); orange means spending is ahead of an even pace, red means over budget. Tap an envelope to log an expense, refund, or move money to another envelope. Hold to rearrange, rename or recolor. New Envelope is under the list.
-- **History:** month-by-month totals, a combined burn-down chart, a calendar of daily spending, and a breakdown of the month as areas by envelope and merchant. Tap a day or an area to see its expenses; tap legend entries to hide envelopes.
-- **Expenses:** every expense and move, newest first, with fuzzy search (titles, notes, envelopes, dates, amounts). Tap to edit, slide left to delete.
-- **Inbox:** charges imported from your card through Plaid, to sort into envelopes, by month. Swipe left to delete one; it waits in the Trash for 30 days, where a swipe restores it.
+- **History:** month-by-month totals, a Line chart of what's left, a calendar of daily spending, and a breakdown of the month's merchants as areas (coloured by envelope). Tap a day or an area to see its expenses. The envelope list under the chart filters it: tap one to show only it, tap more to add them.
+- **Expenses:** three sub-tabs. **Inbox**: charges imported from your card through Plaid, to sort into envelopes or the Trash (pull down to sync). **Archive**: every expense and move, newest first, with icons for imported, added by hand and pending. **Trash**: anything deleted, kept 30 days; swipe to restore. Search looks through all three, closer and newer matches first.
 - **Settings** (gear on every tab): what the bars show; banks and their accounts (a bank's page can turn importing off without disconnecting); Plaid keys; remembered merchants (charges from these go straight to their envelope, or to the Trash); the version.
 - **Widget:** small, medium and large Home Screen widgets plus Lock Screen widgets, with days left in the month, a red count of charges waiting in the Inbox, and a warning when a bank needs signing in again. Set the widget's Parameter to an envelope's name to show just that envelope.
 
 ## Install on the phone
 
-1. Copy the contents of `src/Envelope Budget.js`.
+1. Copy the contents of `dist/Envelope Budget.js` (the app without comments; `src/` has the commented original).
 2. In Scriptable, create a new script, paste, and name it **Envelope Budget**.
 3. Tap ▶ to run it.
 
@@ -24,6 +23,7 @@ Requires Node 18+.
 ```sh
 npm install
 npx playwright install chromium   # one time
+npm run build                     # dist/Envelope Budget.js from src/ (npm test does this first)
 npm test                          # about a minute
 npm run screenshots               # PNGs of every screen in screenshots/
 npm run mock                      # interactive mock at http://localhost:4173

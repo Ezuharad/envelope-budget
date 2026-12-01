@@ -223,12 +223,13 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
   await page.click('[data-id="hist"]');
   assert.equal(await page.locator('.row[data-act="hist"]').count(), 0);
   assert.equal(await page.locator("#daylist").innerHTML(), "");
-  // Legend entries hide/show envelopes on the chart.
+  // Tapping an envelope in the list shows only it on the chart; tapping it again shows all.
   const bands = () => page.locator(".c-band").count();
   const n = await bands();
   await page.click('#chips [data-act="legend"][data-id="r"]');
-  assert.equal(await bands(), n - 1);
+  assert.equal(await bands(), 1);
   await page.click('#chips [data-act="legend"][data-id="r"]');
+  assert.equal(await bands(), n);
   // Drag across the chart: the card must not change height.
   const res = await page.evaluate(async () => {
     const svg = document.querySelector("#chart svg"), r = svg.getBoundingClientRect(), card = document.querySelector(".card");
@@ -262,9 +263,10 @@ test("history: calendar marks today and lists a tapped day's expenses", () => wi
   const onDay1 = data.expenses.filter(x => new Date(x.ts).getMonth() === M && new Date(x.ts).getDate() === 1);
   await page.click('[data-act="calday"][data-id="1"]');
   assert.equal(await page.locator("#daylist .swipe").count(), onDay1.length);
-  // Hiding an envelope in the legend removes its expenses from the list.
+  // Picking an envelope in the list shows only its expenses.
   await page.click('#chips [data-act="legend"][data-id="r"]');
-  assert.equal(await page.locator("#daylist .swipe").count(), onDay1.filter(x => x.env !== "r").length);
+  assert.equal(await page.locator("#daylist .swipe").count(), onDay1.filter(x => x.env === "r").length);
+  await page.click('#chips [data-act="legend"][data-id="r"]');
   // Rows open the editor.
   await page.locator("#daylist .swipe-body").first().click();
   await sleep(450);
@@ -303,7 +305,7 @@ test("sheets stay clear of the top of the screen; one toast at a time", () => wi
 
 test("no hint or tip text anywhere", () => withApp(async ({ page }) => {
   let text = "";
-  for (const tab of ["env", "hist", "arch", "inbox"]) {
+  for (const tab of ["env", "hist", "arch"]) {
     await page.click(`[data-id="${tab}"]`);
     text += await page.evaluate(() => document.body.innerText);
   }
@@ -311,7 +313,7 @@ test("no hint or tip text anywhere", () => withApp(async ({ page }) => {
 }));
 
 test("settings: a gear on every tab; bars can show money spent", () => withApp(async ({ page, saved, sheet }) => {
-  for (const tab of ["env", "hist", "arch", "inbox"]) {
+  for (const tab of ["env", "hist", "arch"]) {
     await page.click(`[data-act="tab"][data-id="${tab}"]`);
     assert.equal(await page.locator('.title-row [data-act="settings"]').count(), 1, tab);
   }
@@ -332,7 +334,7 @@ test("settings: a gear on every tab; bars can show money spent", () => withApp(a
 }));
 
 test("envelopes: New Envelope button under the list", () => withApp(async ({ page, sheet }) => {
-  assert.equal(await page.locator('header [data-act="add"]').count(), 0, "no + in the header");
+  assert.equal(await page.locator('.title-row [data-act="add"]').count(), 0, "no + by the title");
   await page.click('.add-btn[data-act="add"]');
   await sleep(450);
   assert.equal(await sheet().locator(".sheet-title").innerText(), "New Envelope");
@@ -371,7 +373,8 @@ test("settings: remembered merchants — search, edit, add, swipe to delete", ()
     await sheet().locator("#ok").click();
     await sleep(450);
     assert.equal((await saved()).bank.rules.uber, "h");
-    assert.match(await sheet().locator('[data-rule="uber"]').innerText(), /Household/);
+    // Uber is now under the Household heading.
+    assert.deepEqual(await sheet().locator("#ruleList .section-title").allInnerTexts(), ["GROCERIES", "EATING OUT", "HOUSEHOLD"]);
 
     // Add a merchant: its charge waiting in the Inbox is sorted right away.
     await sheet().locator("#addrule").click();
@@ -405,7 +408,8 @@ test("settings: remembered merchants — search, edit, add, swipe to delete", ()
     await sleep(450);
     assert.equal((await saved()).bank.rules.amazon, "trash");
     assert.deepEqual(await names(), ["Trader Joe's", "Shell", "Uber", "Amazon"]);
-    assert.match(await sheet().locator('[data-rule="amazon"] .meta').innerText(), /Trash/);
+    // A heading for each envelope, then Trash.
+    assert.deepEqual(await sheet().locator("#ruleList .section-title").allInnerTexts(), ["GROCERIES", "TRANSPORT", "HOUSEHOLD", "TRASH"]);
   }, { data });
 });
 
@@ -480,3 +484,210 @@ test("settings: version at the bottom; Expenses month headings have no totals", 
   const headings = await page.$$eval("#archList .section-title", els => els.map(e => e.textContent));
   assert.deepEqual(headings, ["November 2026", "October 2026"]);
 }));
+
+const KEYS = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
+  "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "tok" };
+
+// Expenses with an Inbox: a pending Cafe charge and a posted Bakery one, plus
+// one imported (and one pending) expense in the Archive.
+function withInbox() {
+  const data = makeData();
+  const day = d => `${Y}-${String(M + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  // A connected bank with importing off, so nothing syncs during the test.
+  data.bank = { items: [{ item_id: "i", name: "Card", since: day(1), cursor: "", accounts: { a: { name: "Card", mask: "1", type: "credit" } }, lastSync: 0, error: null, disabled: true }],
+    ignored: [], rules: {}, ruleNames: {}, inbox: [
+    { id: "c1", item_id: "i", account_id: "a", merchant: "Cafe Luna", cents: 450, date: day(19), pending: true },
+    { id: "c2", item_id: "i", account_id: "a", merchant: "Bakery", cents: 820, date: day(18), pending: false },
+    { id: "c3", item_id: "i", account_id: "a", merchant: "Cafe Luna", cents: 380, date: day(12), pending: false }] };
+  data.expenses.push({ id: "imp", env: "g", cents: 2500, title: "Groceries Co-op", note: "", ts: new Date(Y, M, 17, 12).getTime(), plaidId: "p-imp", plaidCents: 2500 },
+    { id: "pend", env: "f", cents: 1200, title: "Taqueria", note: "", ts: new Date(Y, M, 19, 12).getTime(), plaidId: "p-pend", plaidCents: 1200, pending: true });
+  return data;
+}
+
+test("expenses: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Expenses tab", () => withApp(async ({ page }) => {
+  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Expenses"]);
+  assert.equal(await page.locator('[data-id="arch"] .badge').innerText(), "3");
+  await page.click('[data-act="tab"][data-id="arch"]');
+  // Opens on the Inbox when something's waiting.
+  assert.equal(await page.locator('[data-act="expview"].on').getAttribute("aria-label"), "Inbox, 3 to sort");
+  assert.equal(await page.locator('[data-act="expview"].on').innerText(), "3");
+  // All three sub-tabs are icons.
+  assert.deepEqual(await page.$$eval('[data-act="expview"]', b => b.map(x => !!x.querySelector("svg"))), [true, true, true]);
+  assert.equal(await page.locator('.swipe-body[data-act="sort"]').count(), 3);
+  await page.click('[data-act="expview"][data-id="archive"]');
+  assert.equal(await page.locator('#archList .swipe-body[data-act="expedit"]').count(), withInbox().expenses.length);
+  await page.click('[data-act="expview"][data-id="trash"]');
+  assert.match(await page.locator("#archList").innerText(), /Trash is empty/);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("expenses: rows show the envelope and date, with icons for imported, added by hand and pending", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  const row = id => page.locator(`.swipe[data-id="${id}"] .swipe-body`);
+  const icons = id => row(id).locator(".meta .mi").evaluateAll(e => e.map(x => x.getAttribute("aria-label")));
+  assert.deepEqual(await icons("imp"), ["Imported"]);
+  assert.deepEqual(await icons("pend"), ["Imported", "Pending"]);
+  const manual = withInbox().expenses.find(x => !x.plaidId && x.note);   // has a note, which no longer shows
+  assert.deepEqual(await icons(manual.id), ["Added by hand"]);
+  const d = new Date(manual.ts);
+  const envName = withInbox().envelopes.find(e => e.id === manual.env).name;
+  assert.equal(await row(manual.id).locator(".meta").textContent(), `${envName} · ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]} ${d.getDate()}`);
+  // Pending is italic; the rest isn't.
+  assert.equal(await row("pend").locator(".amt").evaluate(e => getComputedStyle(e).fontStyle), "italic");
+  assert.equal(await row("imp").locator(".amt").evaluate(e => getComputedStyle(e).fontStyle), "normal");
+  await page.click('[data-act="expview"][data-id="inbox"]');
+  assert.deepEqual(await page.locator('.swipe[data-id="c1"] .meta .mi').evaluateAll(e => e.map(x => x.getAttribute("aria-label"))), ["Imported", "Pending"]);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("expenses: deleting goes to the Trash; restoring puts it back (and the bank may update it again)", () => withApp(async ({ page, saved }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  const r = await page.locator('.swipe[data-id="imp"] .swipe-body').boundingBox();
+  const y = r.y + r.height / 2;
+  await touch(page, '.swipe[data-id="imp"] .swipe-body', [[300, y], [280, y], [250, y], [220, y]]);
+  await sleep(400);
+  await page.click('.swipe[data-id="imp"] .swipe-del .sd');
+  await sleep(700);
+  let d = await saved();
+  assert.ok(!d.expenses.some(x => x.id === "imp"));
+  assert.deepEqual(d.trash.map(t => [t.type, t.item.id]), [["expense", "imp"]]);
+  assert.ok(d.bank.ignored.includes("p-imp"), "its charge won't come back from the bank");
+  // In the Trash: tap it, restore it.
+  await page.click('[data-act="expview"][data-id="trash"]');
+  await page.click('.swipe-body[data-act="trashitem"][data-id="imp"]');
+  await sleep(450);
+  assert.match(await page.locator(".layer").last().innerText(), /Groceries Co-op[\s\S]*Groceries[\s\S]*Restore[\s\S]*Delete Permanently/);
+  await page.locator(".layer").last().locator("#restore").click();
+  await sleep(450);
+  d = await saved();
+  assert.ok(d.expenses.some(x => x.id === "imp") && !d.trash.length && !d.bank.ignored.includes("p-imp"));
+}, { data: withInbox(), keychain: KEYS }));
+
+test("expenses: search looks through the Inbox, Archive and Trash; closer and newer matches first", () => {
+  const data = withInbox();
+  data.trash = [{ type: "expense", item: { id: "old", env: "f", cents: 900, title: "Cafe Luna", note: "", ts: new Date(Y, M - 1, 2, 12).getTime() }, trashedAt: Date.now() }];
+  data.expenses.push({ id: "arc", env: "f", cents: 700, title: "Cafe Luna", note: "", ts: new Date(Y, M, 5, 12).getTime() },
+    { id: "lun", env: "f", cents: 600, title: "Lunar Diner", note: "", ts: new Date(Y, M, 19, 12).getTime() });
+  return withApp(async ({ page }) => {
+    await page.click('[data-act="tab"][data-id="arch"]');
+    await page.fill("#q", "luna");
+    assert.equal(await page.locator("#expSeg").isVisible(), false, "sub-tabs hide while searching");
+    const ids = await page.$$eval("#archList .swipe", e => e.map(x => x.dataset.id));
+    // This month's exact "Luna" matches come first (newest first), then
+    // yesterday's partial "Lunar", then an exact match from seven weeks ago.
+    assert.deepEqual(ids, ["c1", "c3", "arc", "lun", "old"]);
+    const where = id => page.locator(`#archList .swipe[data-id="${id}"] .meta .mi`).evaluateAll(e => e.map(x => x.getAttribute("aria-label")));
+    assert.ok((await where("c1")).includes("In Inbox"));
+    assert.ok((await where("old")).includes("In Trash"));
+    await page.click('[data-act="qclear"]');
+    assert.equal(await page.locator("#expSeg").isVisible(), true);
+  }, { data, keychain: KEYS });
+});
+
+test("inbox: 'always' starts off; on with Move to Trash, the merchant goes to the Trash from now on", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('.swipe-body[data-act="sort"][data-id="c1"]');
+  await sleep(450);
+  assert.equal(await sheet().locator("#remember").isChecked(), false);
+  assert.match(await sheet().locator(".toggle").innerText(), /Always do this for “Cafe Luna”/);
+  await sheet().locator(".toggle").click();
+  await sheet().locator("#totrash").click();
+  await sleep(450);
+  const d = await saved();
+  assert.equal(d.bank.rules["cafe luna"], "trash");
+  assert.deepEqual(d.bank.inbox.map(r => r.id), ["c2"], "the other Cafe Luna charge went too");
+  assert.deepEqual(d.trash.map(t => t.item.id).sort(), ["c1", "c3"]);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("sheets close when swiped down anywhere on them", () => withApp(async ({ page }) => {
+  await page.click('.title-row [data-act="settings"]');
+  await sleep(450);
+  const r = await page.locator(".layer .set-row").first().boundingBox();
+  await touch(page, ".layer .set-row", [[r.x + 100, r.y + 20], ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => [r.x + 100, r.y + 20 + i * 20])]);
+  await sleep(450);
+  assert.equal(await page.locator(".layer").count(), 0);
+}));
+
+test("history: the line chart is called Line; titles start right under the status bar", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  assert.equal(await page.locator('[data-act="hview"][data-id="burn"]').innerText(), "Line");
+  assert.equal(await page.$eval("#view", v => getComputedStyle(v).paddingTop), "0px");   // the safe area is 0 in tests
+}));
+
+test("switching sub-tabs keeps the page where it was", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  // A day's list under the calendar makes the page long enough to scroll.
+  await page.click('[data-act="hview"][data-id="cal"]');
+  await page.click('[data-act="calday"][data-id="6"]');
+  await page.evaluate(() => scrollTo(0, 150));
+  assert.equal(await page.evaluate(() => scrollY), 150);
+  for (const v of ["area", "burn", "cal"]) {
+    await page.$eval(`[data-act="hview"][data-id="${v}"]`, b => b.click());   // a tap, without scrolling to it
+    assert.equal(await page.evaluate(() => scrollY), 150, v);
+  }
+  await page.click('[data-act="tab"][data-id="arch"]');
+  assert.equal(await page.evaluate(() => scrollY), 0, "a new tab starts at the top");
+  await page.$eval('[data-act="expview"][data-id="archive"]', b => b.click());
+  await page.evaluate(() => scrollTo(0, 60));
+  await page.$eval('[data-act="expview"][data-id="trash"]', b => b.click());   // much shorter
+  assert.equal(await page.evaluate(() => scrollY), 60);
+}, { data: withInbox(), keychain: KEYS }));
+
+test("history: the envelope list works as filter chips, the same on every chart", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  const on = () => page.$$eval('#chips [data-act="legend"]', b => b.filter(x => !x.classList.contains("off")).map(x => x.dataset.id));
+  const tap = id => page.click(`#chips [data-act="legend"][data-id="${id}"]`);
+  const all = await on();
+  assert.equal(all.length, 5);
+  await tap("g"); assert.deepEqual(await on(), ["g"], "everything showing: tap one to show only it");
+  await tap("f"); assert.deepEqual(await on(), ["g", "f"], "then taps add more");
+  await page.click('[data-act="hview"][data-id="cal"]');
+  assert.deepEqual(await on(), ["g", "f"], "the same pick on the calendar");
+  await tap("g"); assert.deepEqual(await on(), ["f"], "tap a picked one to drop it");
+  await tap("f"); assert.deepEqual(await on(), all, "none left: everything shows");
+  for (const id of all) await tap(id);
+  assert.deepEqual(await on(), all, "picking every one is the same as none");
+  await tap("g");
+  await page.click('[data-act="prev"]');
+  assert.equal((await on()).length, (await page.$$eval('#chips [data-act="legend"]', b => b.length)), "a new month starts unfiltered");
+}));
+
+test("history: month selector under the Spent card, readout under the chart; Breakdown filters the list", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  const order = await page.$$eval("#view .hero, #view .month, #view .card", e => e.map(x => x.className.split(" ")[0]));
+  assert.deepEqual(order, ["hero", "month", "card"]);
+  assert.equal(await page.locator(".chart-head").count(), 0);
+  const y = sel => page.$eval(sel, e => e.getBoundingClientRect().top);
+  assert.ok(await y("#chart") < await y("#readout") && await y("#readout") < await y("#chips"));
+  await page.click('[data-act="hview"][data-id="area"]');
+  await page.click('.tm-cell[aria-label^="Dinner"]');
+  assert.deepEqual(await page.$$eval('#chips [data-act="legend"]', b => b.map(x => x.dataset.id)), ["f"]);
+  assert.match(await page.locator("#readout").innerText(), /^Dinner · \$/);
+  await page.click('.tm-cell[aria-label^="Dinner"]');
+  assert.equal(await page.locator('#chips [data-act="legend"]').count(), 5);
+}));
+
+test("history: the Line chart's top follows the data, with no empty band above it", () => {
+  const data = makeData();
+  // A refund before any other Household spending lifts the line just above the budget.
+  data.expenses.push({ id: "early", env: "h", cents: -1200, title: "Return", note: "", ts: new Date(Y, M, 1, 8).getTime() });
+  return withApp(async ({ page }) => {
+    await page.click('[data-act="tab"][data-id="hist"]');
+    const check = async label => {
+      const r = await page.evaluate(() => {
+        const ys = [...document.querySelectorAll('#chart text.c-lbl[text-anchor="end"]')].map(t => ({ v: Number(t.textContent.replace(/[$,]/g, "")), y: +t.getAttribute("y") }));
+        const top = Math.min(...[...document.querySelectorAll("#chart polygon.c-band, #chart polyline.c-line")].flatMap(p => p.getAttribute("points").trim().split(/\s+/).map(pt => +pt.split(",")[1])));
+        return { ys, top };
+      });
+      const highest = r.ys.reduce((a, b) => (b.v > a.v ? b : a));
+      // The highest label sits close to the top of the data: less than one step of empty space.
+      const step = r.ys.length > 1 ? Math.abs(r.ys[0].y - r.ys[1].y) : 30;
+      assert.ok(r.top > 0 && r.top < 30, `${label}: data reaches near the top (${r.top})`);
+      assert.ok(highest.y - 3.5 >= r.top - step * 0.6, `${label}: top label ${highest.v} at ${highest.y}, data top ${r.top}`);
+    };
+    await check("all envelopes");
+    await page.click('#chips [data-act="legend"][data-id="g"]');
+    await page.click('#chips [data-act="legend"][data-id="f"]');
+    await check("Groceries + Eating out");
+  }, { data });
+});

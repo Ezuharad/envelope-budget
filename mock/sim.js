@@ -22,7 +22,7 @@ const KEYCHAIN_PREFIX = "envbudget.plaid.";
 // ------------------------------------------------------------------ settings
 const settings = Object.assign(
   { scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", clock: "real", date: "", param: "",
-    scale: "auto", buttons: true, guides: false, running: true },
+    scale: "auto", buttons: false, guides: false, running: true },
   JSON.parse(localStorage.getItem("sim.settings") || "{}"));
 const saveSettings = () => localStorage.setItem("sim.settings", JSON.stringify(settings));
 

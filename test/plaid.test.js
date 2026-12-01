@@ -46,7 +46,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
   const { page, ctx, sheet, saved, lastToast } = app;
   const inboxNames = () => page.locator('.swipe-body[data-act="sort"] .name').allInnerTexts();
   try {
-    await page.click('[data-id="inbox"]');
+    await page.click('[data-act="tab"][data-id="arch"]');
+    await page.click('[data-act="expview"][data-id="inbox"]');
     assert.equal(await page.locator(".empty b").innerText(), "Import from your bank");
 
     // Keys are checked with Plaid before saving, and stored in the Keychain.
@@ -63,8 +64,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.deepEqual(Object.keys(ctx.keychain).sort(),
       ["envbudget.plaid.client_id", "envbudget.plaid.env", "envbudget.plaid.secret"]);
 
-    // Before any bank is connected: one prompt, no sub-tabs.
-    assert.equal(await page.locator('[data-act="inboxview"]').count(), 0);
+    // Before any bank is connected: one prompt.
     assert.equal(await page.locator(".empty b").innerText(), "Connect your card");
 
     // Connect: hosted Plaid page opens in Safari, then the first sync runs.
@@ -75,9 +75,11 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.deepEqual((await inboxNames()).sort(), ["Amazon", "Shell", "Trader Joe's"]);
     assert.equal(await page.locator(".badge").innerText(), "3");
 
-    // Sort a charge and remember the merchant.
+    // Sort a charge and remember the merchant (the switch starts off).
     await page.click(`.swipe-body[data-act="sort"]:has-text("Trader Joe's")`);
     await sleep(450);
+    assert.equal(await sheet().locator("#remember").isChecked(), false);
+    await sheet().locator(".toggle").click();
     await sheet().locator('[data-env="g"]').click();
     await sleep(450);
     let d = await saved();
@@ -116,10 +118,10 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     d = await saved();
     assert.ok(d.bank.ignored.includes("shell"));
     assert.equal(d.bank.inbox.length, 0);
-    assert.deepEqual(d.bank.trash.map(r => r.id).sort(), ["amz", "shell"]);
+    assert.deepEqual(d.trash.map(t => t.item.id).sort(), ["amz", "shell"]);
 
     // Trash: swipe left to restore.
-    await page.click('[data-act="inboxview"][data-id="trash"]');
+    await page.click('[data-act="expview"][data-id="trash"]');
     const trashNames = () => page.locator('.swipe-body[data-act="trashitem"] .name').allInnerTexts();
     assert.deepEqual(await trashNames(), ["Amazon", "Shell"]);
     await swipeLeft(page, '.swipe[data-kind="trash"][data-id="shell"] .swipe-body', 120);
@@ -138,10 +140,10 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sheet().locator("#yes").click();
     await sleep(400);
     d = await saved();
-    assert.equal(d.bank.trash.length, 0);
+    assert.equal(d.trash.length, 0);
     assert.ok(d.bank.ignored.includes("amz"));
     assert.match(await page.locator("#view").innerText(), /Trash is empty/);
-    await page.click('[data-act="inboxview"][data-id="sort"]');
+    await page.click('[data-act="expview"][data-id="inbox"]');
     assert.deepEqual(await inboxNames(), ["Shell"]);
 
     // A short pull doesn't sync.
@@ -206,7 +208,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.equal(d.bank.items.length, 0);
     assert.match(await sheet().innerText(), /No banks connected/);
     await closeSheets();
-    assert.equal(await page.locator('[data-act="inboxview"]').count(), 0);
+    await page.click('[data-act="expview"][data-id="inbox"]');
+    assert.equal(await page.locator(".empty b").innerText(), "Connect your card");
 
     // Secrets never end up in data.json.
     const json = JSON.stringify(d);
@@ -246,16 +249,18 @@ test("plaid: merchants sent to the Trash, Trash empties after 30 days, Inbox gro
   try {
     await sleep(1500);   // the sync on launch
     const d = await app.saved();
-    assert.deepEqual(d.bank.trash.map(r => r.id).sort(), ["recent", "sp1"], "Spotify went to the Trash; the 31-day-old charge is gone");
+    assert.deepEqual(d.trash.map(t => t.item.id).sort(), ["recent", "sp1"], "Spotify went to the Trash; the 31-day-old charge is gone");
+    assert.equal(d.bank.trash, undefined, "the old place for the Trash is moved over");
     assert.ok(d.bank.ignored.includes("sp1") && d.bank.ignored.includes("old"));
     assert.deepEqual(d.bank.inbox.map(r => r.id).sort(), ["n1", "o1"]);
     assert.match(app.lastToast(), /1 sent to Trash/);
 
     // Inbox and Trash: charges under month headings.
-    await page.click('[data-id="inbox"]');
+    await page.click('[data-act="tab"][data-id="arch"]');
+    await page.click('[data-act="expview"][data-id="inbox"]');
     const headings = () => page.$$eval("#view .section-title", els => els.map(e => e.textContent));
     assert.deepEqual(await headings(), ["November 2026", "October 2026"]);
-    await page.click('[data-act="inboxview"][data-id="trash"]');
+    await page.click('[data-act="expview"][data-id="trash"]');
     assert.deepEqual(await headings(), ["November 2026"]);
     assert.deepEqual(await page.locator('.swipe-body[data-act="trashitem"] .name').allInnerTexts(), ["Spotify", "New Shop"]);
     assert.deepEqual(app.errors, []);

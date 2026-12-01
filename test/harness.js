@@ -13,6 +13,7 @@ const { FIXED_NOW } = require("./fixtures");
 const { createFakePlaid } = require("./fakePlaid");
 
 const SCRIPT_PATH = path.join(__dirname, "..", "src", "Envelope Budget.js");
+const DIST_PATH = path.join(__dirname, "..", "dist", "Envelope Budget.js");   // the same without comments
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -117,9 +118,9 @@ function installWidgetMocks() {
 
 // Start the app (not the widget) and open its page in Chromium.
 // Returns { page, ctx, errors, toasts, close }.
-async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain } = {}) {
+async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, script = SCRIPT_PATH } = {}) {
   const ctx = installScriptable({ data, screen, plaid, keychain });
-  const src = fs.readFileSync(SCRIPT_PATH, "utf8");
+  const src = fs.readFileSync(script, "utf8");
   new AsyncFunction(src)().catch(e => ctx.scriptError = e);
   while (!ctx.html) await sleep(5);
 
@@ -149,7 +150,7 @@ async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "li
 
 // Run the script as a widget and return the recorded layout tree.
 // Date is frozen to FIXED_NOW while the widget is built.
-async function buildWidget({ data, family, parameter, screen = SCREENS.mini }) {
+async function buildWidget({ data, family, parameter, screen = SCREENS.mini, script = SCRIPT_PATH }) {
   const ctx = installScriptable({ data, screen, widget: { family, parameter } });
   const RealDate = Date;
   class FixedDate extends RealDate {
@@ -158,7 +159,7 @@ async function buildWidget({ data, family, parameter, screen = SCREENS.mini }) {
   }
   globalThis.Date = FixedDate;
   try {
-    await new AsyncFunction(fs.readFileSync(SCRIPT_PATH, "utf8"))();
+    await new AsyncFunction(fs.readFileSync(script, "utf8"))();
   } finally {
     globalThis.Date = RealDate;
   }
@@ -199,4 +200,4 @@ function widgetToHTML(w, family, screenWidth = 375) {
   return node(w);
 }
 
-module.exports = { SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };
+module.exports = { SCRIPT_PATH, DIST_PATH, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };
