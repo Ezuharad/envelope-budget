@@ -3,7 +3,7 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { launchBrowser, openApp, sleep } = require("./harness");
+const { launchBrowser, openApp, sleep, SCRIPT_FILE } = require("./harness");
 const { makeData, TODAY, M, Y } = require("./fixtures");
 
 let browser;
@@ -469,11 +469,10 @@ test("history: burn-down y-axis has even, readable steps when the balance goes n
   }, { data });
 });
 
-test("settings: version at the bottom; Expenses month headings have no totals", () => withApp(async ({ page, sheet }) => {
+test("settings: version in About; Expenses month headings have no totals", () => withApp(async ({ page, sheet }) => {
   await page.click('[data-act="settings"]');
   await sleep(450);
-  assert.match(await sheet().locator(".version").innerText(), /^Gudget v\d+\.\d+\.\d+$/);
-  assert.match(await sheet().locator(".build").innerText(), /^Build (\d+|\?) · [0-9a-f]{7}$/);
+  assert.match(await sheet().locator("#version").innerText(), /^\d+\.\d+\.\d+ \((\d+|\?) · [0-9a-f]{7}\)$/);
   await sheet().locator("#done").click();
   await sleep(400);
   await page.click('[data-act="tab"][data-id="arch"]');
@@ -878,3 +877,36 @@ test("envelopes: the edit sheet has no Delete button; the ⊖ badge while rearra
   await sleep(450);
   assert.match(await sheet().innerText(), /Delete “Household”\?/);
 }));
+
+// Software Update: a built script whose stamp line says this version and build.
+const release = (version, build, extra = "") => ({ code: `// icon-color: green; icon-glyph: envelope;\n// Gudget ${version} · build ${build} · abcdef1\n${extra}` });
+const openAbout = async (page, sheet) => {
+  await page.click('[data-act="settings"]');
+  await sleep(600);
+  return sheet().locator("#updval");
+};
+
+test("software update: up to date when GitHub has the same or an older build", () => withApp(async ({ page, sheet, ctx }) => {
+  const val = await openAbout(page, sheet);
+  assert.equal(await val.innerText(), "Up to date");
+  assert.equal(ctx.files[SCRIPT_FILE], "// the script as installed");
+}, { release: release("1.0.0", 1) }));
+
+test("software update: no internet or no release shows it couldn't check", async () => {
+  await withApp(async ({ page, sheet }) => assert.equal(await (await openAbout(page, sheet)).innerText(), "Couldn't check"), { release: null });
+  await withApp(async ({ page, sheet }) => assert.equal(await (await openAbout(page, sheet)).innerText(), "Couldn't check"), { release: { status: 404, code: "Not Found" } });
+  await withApp(async ({ page, sheet }) => assert.equal(await (await openAbout(page, sheet)).innerText(), "Couldn't check"), { release: { code: "<html>not a script</html>" } });
+});
+
+test("software update: a newer build is offered, and installing replaces the script (keeping a backup)", () => withApp(async ({ page, sheet, ctx }) => {
+  const val = await openAbout(page, sheet);
+  assert.equal(await val.innerText(), "9.9.9 available");
+  await sheet().locator("#update").click();
+  await sleep(450);
+  assert.match(await sheet().locator(".as-msg").innerText(), /Update to Gudget 9\.9\.9\?/);
+  await sheet().locator("#yes").click();
+  await sleep(700);
+  assert.match(await sheet().locator(".as-msg").innerText(), /Gudget 9\.9\.9 is installed/);
+  assert.equal(ctx.files[SCRIPT_FILE], release("9.9.9", 99999, "new code").code);
+  assert.equal(ctx.files["/docs/EnvelopeBudget/script-backup.js"], "// the script as installed");
+}, { release: release("9.9.9", 99999, "new code") }));

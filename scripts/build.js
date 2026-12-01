@@ -18,7 +18,9 @@
 // it's the number the next commit will have) and the first 7 characters of
 // a hash of dist/ without its stamp, so the same code always gets the same
 // stamp. VERSION (src/script/config.js) is the Gudget version, changed by
-// hand only when something the owner can see or use changes.
+// hand only when something the owner can see or use changes. Both go on the
+// file's second line, "// Gudget 2.1.0 · build 57 · 3f9a2c1", which Software
+// Update (src/script/update.js) reads from a downloaded release.
 // For dist/, comments are taken out of both parts (build()); the tests and
 // the mock use bundle() with comments and source maps, for pointing errors
 // at files in src/. test/dist.test.js checks both behave the same.
@@ -74,6 +76,13 @@ function bundle({ sourcemap = false, comments = true } = {}) {
   return { ...compile({ sourcemap, comments, stamp }), stamp };
 }
 
+// The Gudget version, from src/script/config.js.
+function gudgetVersion() {
+  const m = fs.readFileSync(path.join(SRC_DIR, "script", "config.js"), "utf8").match(/export const VERSION = "(\d+\.\d+\.\d+)";/);
+  if (!m) throw new Error('src/script/config.js needs a line like: export const VERSION = "1.2.3";');
+  return m[1];
+}
+
 function compile({ sourcemap = false, comments = true, stamp }) {
   const page = run({ entryPoints: [PAGE_ENTRY], format: "iife", outfile: "page.js" }, sourcemap);
   if (!comments) page.code = strip(page.code);
@@ -81,7 +90,7 @@ function compile({ sourcemap = false, comments = true, stamp }) {
   page.code = page.code.replace(/<\/(script)/gi, "<\\/$1");
   const script = run({
     entryPoints: [SCRIPT_ENTRY], format: "esm", outfile: "script.js", loader: { ".css": "text" },
-    define: { __PAGE_JS__: JSON.stringify(page.code), __BUILD__: JSON.stringify(stamp) }, banner: { js: ICON_LINE },
+    define: { __PAGE_JS__: JSON.stringify(page.code), __BUILD__: JSON.stringify(stamp) }, banner: { js: `${ICON_LINE}\n// Gudget ${gudgetVersion()} · build ${stamp}` },
   }, sourcemap);
   if (!comments) script.code = strip(script.code);
   return { ...script, page };

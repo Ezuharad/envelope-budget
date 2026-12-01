@@ -70,6 +70,7 @@
 import { buildHTML } from "./page.js";
 import { PLAID } from "./plaid.js";
 import { PATH, fm, loadData } from "./storage.js";
+import { UPDATE } from "./update.js";
 import { buildWidget } from "./widget.js";
 
 // To preview the widget from inside the app, set this to "small", "medium",
@@ -109,15 +110,17 @@ if (config.runsInWidget || WIDGET_PREVIEW) {
         try { await ShareSheet.present([m.text]); } catch (e) { console.error(e); }
       } else if (m.type === "copy") {
         try { Pasteboard.copy(m.text); } catch (e) { console.error(e); }
-      } else if (m.type === "plaid") {
+      } else if (m.type === "plaid" || m.type === "update") {
+        // A request the page waits for (see ask() in page/bridge.js).
+        const handler = m.type === "plaid" ? PLAID : UPDATE;
         let reply;
-        try { reply = { id: m.id, ok: true, result: await PLAID.handle(m.op, m.args || {}) }; }
+        try { reply = { id: m.id, ok: true, result: await handler.handle(m.op, m.args || {}) }; }
         catch (e) {
           const err = e && e.error_code ? { error_code: e.error_code, error_message: e.display_message || e.error_message }
             : { error_code: "SCRIPT", error_message: String((e && e.message) || e) };
           reply = { id: m.id, ok: false, error: err };
         }
-        try { await wv.evaluateJavaScript(`__plaidReply(${JSON.stringify(reply).replace(/</g, "\\u003c")})`, false); }
+        try { await wv.evaluateJavaScript(`__reply(${JSON.stringify(reply).replace(/</g, "\\u003c")})`, false); }
         catch (e) { console.error(e); }
       }
     }

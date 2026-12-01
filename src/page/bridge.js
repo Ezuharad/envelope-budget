@@ -16,17 +16,19 @@ export function post(obj, isSave) {
   outq.push(m);
 }
 export function save() { post({ type: "save", data }, true); }
-// Ask the Scriptable side to do something with Plaid; resolves with its reply.
+// Ask the Scriptable side to do something ("plaid" or "update"); resolves
+// with its reply.
 const calls = {};
 let callSeq = 0;
-export function plaid(op, args) {
+export function ask(type, op, args) {
   return new Promise((resolve, reject) => {
     const id = ++callSeq;
     calls[id] = { resolve, reject };
-    post({ type: "plaid", id, op, args });
+    post({ type, id, op, args });
   });
 }
-window.__plaidReply = r => {
+export const plaid = (op, args) => ask("plaid", op, args);
+window.__reply = r => {
   const c = calls[r.id]; if (!c) return;
   delete calls[r.id];
   r.ok ? c.resolve(r.result) : c.reject(r.error);

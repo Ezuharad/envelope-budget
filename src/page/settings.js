@@ -3,7 +3,7 @@ import { actions } from "./actions.js";
 import { bank, bankState, plaidMsg } from "./bank.js";
 import { banksHTML } from "./banks.js";
 import { plaid, post, save } from "./bridge.js";
-import { BUILD, VER, data } from "./data.js";
+import { data } from "./data.js";
 import { $, esc, fmt, parseCents } from "./helpers.js";
 import { I } from "./icons.js";
 import { pendingBanner } from "./inbox.js";
@@ -11,6 +11,7 @@ import { merchantsSheet } from "./merchants.js";
 import { PAY, payCfg, payMark } from "./payments.js";
 import { barsSpent, render, state } from "./render.js";
 import { openSheet, toast } from "./sheets.js";
+import { aboutHTML, mountAbout } from "./update.js";
 
 export function settingsSheet() {
   const nRules = () => Object.keys(bank.rules).length || "";
@@ -26,7 +27,7 @@ export function settingsSheet() {
       </div>
       <div class="form-title">Payment requests</div>
       <div class="group"><button class="set-row" id="pay"><span>Request With</span><span class="val" id="payval">${payName()}</span>${I.disc}</button></div>
-      <div class="version">Gudget v${esc(VER)}</div><div class="build">Build ${esc(BUILD)}</div>`);
+      ${aboutHTML()}`);
   const refresh = () => {
     $("#payval", sheet).textContent = payName();
     $("#nbanks", sheet).textContent = bank.items.length || "";
@@ -34,6 +35,7 @@ export function settingsSheet() {
     $("#nrules", sheet).textContent = nRules();
   };
   live(refresh);
+  mountAbout(sheet);
   $("#done", sheet).onclick = close;
   $("#banks", sheet).onclick = () => banksSheet();
   $("#pay", sheet).onclick = () => paymentsSheet();

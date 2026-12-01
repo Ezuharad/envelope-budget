@@ -1,5 +1,5 @@
 // Removes comments from JavaScript, keeping Scriptable's icon line
-// (icon-color / icon-glyph). Used for dist/, so the file pasted into
+// (icon-color / icon-glyph) and the Gudget stamp line (see build.js). Used for dist/, so the file pasted into
 // Scriptable is just code.
 //
 // Comments are found with a small tokenizer that knows about strings,
@@ -89,7 +89,7 @@ function findComments(src) {
 }
 
 function strip(src) {
-  const keep = /icon-color|icon-glyph/;
+  const keep = /icon-color|icon-glyph|^\/\/ Gudget \d+\.\d+\.\d+ · build /;
   let out = src;
   for (const [s, e] of findComments(src).reverse()) {
     if (keep.test(src.slice(s, e))) continue;

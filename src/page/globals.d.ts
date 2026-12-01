@@ -7,8 +7,8 @@ declare global {
     __boot: Boot;
     /** Called by the Scriptable side to wait for the page's next message. */
     __wait: () => void;
-    /** The Scriptable side's answer to a Plaid request. */
-    __plaidReply: (reply: { id: number; ok: boolean; result?: any; error?: any }) => void;
+    /** The Scriptable side's answer to a request (Plaid or update). */
+    __reply: (reply: { id: number; ok: boolean; result?: any; error?: any }) => void;
     /** Ends the pull-to-sync animation. */
     __ptrDone: () => void;
   }

@@ -16,6 +16,7 @@ const money = c => (c < 0 ? "−$" : "$") + (Math.abs(c) / 100).toFixed(2);
 const SCREEN = { width: 375, height: 812 };          // iPhone 13 mini, in points
 const SAFE = { top: 50, bottom: 34, left: 0, right: 0 };
 const DOCS = "/iCloud/Scriptable";
+const SCRIPT_FILE = DOCS + "/Envelope Budget.js";   // this script's own file (Software Update replaces it)
 const DATA_PATH = DOCS + "/EnvelopeBudget/data.json";
 const KEYCHAIN_PREFIX = "envbudget.plaid.";
 
@@ -139,13 +140,13 @@ function makeEnv({ session = null, widget = null } = {}) {
     documentsDirectory: () => DOCS,
     libraryDirectory: () => "/iCloud/Library",
     joinPath: (a, b) => a.replace(/\/$/, "") + "/" + b,
-    fileExists: p => p in files() || dirs.has(p) || Object.keys(files()).some(k => k.startsWith(p + "/")),
+    fileExists: p => p in files() || p === SCRIPT_FILE || dirs.has(p) || Object.keys(files()).some(k => k.startsWith(p + "/")),
     isDirectory: p => dirs.has(p) || Object.keys(files()).some(k => k.startsWith(p + "/")),
     createDirectory: p => { dirs.add(p); },
     isFileStoredIniCloud: () => false,
     isFileDownloaded: () => true,
     downloadFileFromiCloud: async () => {},
-    readString: p => (p in files() ? files()[p] : null),
+    readString: p => (p in files() ? files()[p] : p === SCRIPT_FILE ? scriptSrc : null),
     writeString: (p, s) => writeFile(p, s),
     remove: p => { const f = files(); delete f[p]; localStorage.setItem("sim.files", JSON.stringify(f)); },
     listContents: p => Object.keys(files()).filter(k => k.startsWith(p + "/")).map(k => k.slice(p.length + 1).split("/")[0]),
@@ -180,7 +181,19 @@ function makeEnv({ session = null, widget = null } = {}) {
         log(`Plaid ${u.pathname} → ${r.error_code ? r.error_code : describe(u.pathname, r)}`, r.error_code ? "err" : "");
         return r;
       }
-      async loadString() { return JSON.stringify(await this.loadJSON()); }
+      async loadString() {
+        // Software Update: a pretend newer release (this same script, stamped
+        // one build and one patch version higher).
+        if (new URL(this.url).host === "github.com") {
+          await sleep(400);
+          if (plaid.state.offline) throw new Error("The Internet connection appears to be offline.");
+          this.response = { statusCode: 200 };
+          const code = scriptSrc || "";
+          log("GitHub → a pretend newer release");
+          return code.replace(/^(\/\/ Gudget )(\d+)\.(\d+)\.(\d+)( · build )(\d+)/m, (m, a, x, y, z, b, n) => `${a}${x}.${y}.${+z + 1}${b}${+n + 1}`);
+        }
+        return JSON.stringify(await this.loadJSON());
+      }
     },
     // The share sheet shows what would be shared; copying uses this computer's clipboard.
     ShareSheet: { present: items => showShare(items.join("\n"), session) },

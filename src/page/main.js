@@ -28,6 +28,7 @@ import { initPullToRefresh } from "./inbox.js";
 import "./banks.js";
 import "./settings.js";
 import "./merchants.js";
+import "./update.js";
 
 // Touch
 import { initTaps } from "./actions.js";

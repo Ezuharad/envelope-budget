@@ -32,7 +32,10 @@ function launchBrowser() {
 }
 
 // Install Scriptable stand-ins as globals. Returns the shared state they use.
-function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {} }) {
+// `release` is what Software Update downloads from GitHub: { status, code },
+// or null for no internet.
+const SCRIPT_FILE = "/docs/Envelope Budget.js";
+function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {}, release = null }) {
   const ctx = {
     saved: null,            // last data.json written by the script
     keychain: { ...keychain }, // Keychain contents
@@ -42,7 +45,9 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
     safariOpened: 0,
     shared: [],             // what was handed to the share sheet
     copied: [],             // what was copied to the clipboard
+    files: { [SCRIPT_FILE]: "// the script as installed" },   // other files written (and this script's own)
     plaid,
+    release,
   };
   const raw = JSON.stringify(data);
   globalThis.FileManager = {
@@ -50,12 +55,12 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
       return {
         documentsDirectory: () => "/docs",
         joinPath: (a, b) => a + "/" + b,
-        fileExists: p => p.endsWith("data.json") || p.endsWith("EnvelopeBudget"),
+        fileExists: p => p.endsWith("data.json") || p.endsWith("EnvelopeBudget") || p in ctx.files,
         createDirectory() {},
         isFileStoredIniCloud: () => false,
         downloadFileFromiCloud: async () => {},
-        readString: () => raw,
-        writeString(p, s) { if (p.endsWith("/data.json")) ctx.saved = JSON.parse(s); },
+        readString: p => p in ctx.files ? ctx.files[p] : raw,
+        writeString(p, s) { if (p.endsWith("/data.json")) ctx.saved = JSON.parse(s); else ctx.files[p] = s; },
       };
     },
     local() { return this.iCloud(); },
@@ -69,6 +74,12 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Request = class {
     constructor(url) { this.url = url; }
     async loadJSON() { return plaid.handle(this.url, JSON.parse(this.body)); }
+    async loadString() {
+      if (!this.url.startsWith("https://github.com/")) throw new Error("unexpected request " + this.url);
+      if (!ctx.release) throw new Error("The Internet connection appears to be offline.");
+      this.response = { statusCode: ctx.release.status || 200 };
+      return ctx.release.code;
+    }
   };
   globalThis.Safari = { openInApp: async () => { ctx.safariOpened++; } };
   globalThis.ShareSheet = { present: async items => { ctx.shared.push(items); return { completed: true }; } };
@@ -78,7 +89,7 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Device = { screenSize: () => ({ width: screen.width, height: screen.height }) };
   globalThis.config = { runsInWidget: !!widget, widgetFamily: widget ? widget.family : null };
   globalThis.args = { widgetParameter: widget ? widget.parameter || null : null };
-  globalThis.Script = { complete() {}, setWidget(w) { ctx.widget = w; } };
+  globalThis.Script = { name: () => "Envelope Budget", complete() {}, setWidget(w) { ctx.widget = w; } };
   installWidgetMocks();
   globalThis.WebView = class {
     async loadHTML(h) { ctx.html = h; }
@@ -128,8 +139,8 @@ function installWidgetMocks() {
 
 // Start the app (not the widget) and open its page in Chromium.
 // Returns { page, ctx, errors, toasts, close }.
-async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, script = SCRIPT_PATH } = {}) {
-  const ctx = installScriptable({ data, screen, plaid, keychain });
+async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, release, script = SCRIPT_PATH } = {}) {
+  const ctx = installScriptable({ data, screen, plaid, keychain, release });
   new AsyncFunction(readScript(script))().catch(e => ctx.scriptError = e);
   while (!ctx.html) await sleep(5);
 
@@ -209,4 +220,4 @@ function widgetToHTML(w, family, screenWidth = 375) {
   return node(w);
 }
 
-module.exports = { SCRIPT_PATH, DIST_PATH, readScript, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };
+module.exports = { SCRIPT_FILE, SCRIPT_PATH, DIST_PATH, readScript, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };

@@ -16,7 +16,7 @@ after(async () => { await browser.close(); });
 test("dist: up to date with the source, and has no comments", () => {
   const dist = fs.readFileSync(DIST_PATH, "utf8");
   assert.equal(dist, build(), "run npm run build");
-  assert.ok(!/^\s*\/\/(?! icon-)/m.test(dist), "no comment lines");
+  assert.ok(!/^\s*\/\/(?! icon-| Gudget \d)/m.test(dist), "no comment lines but the icon and stamp lines");
   assert.ok(dist.length < readScript(SCRIPT_PATH).length);
 });
 

@@ -2,7 +2,7 @@
 export let fm;
 try { fm = FileManager.iCloud(); fm.documentsDirectory(); }
 catch (e) { fm = FileManager.local(); }
-const DIR = fm.joinPath(fm.documentsDirectory(), "EnvelopeBudget");
+export const DIR = fm.joinPath(fm.documentsDirectory(), "EnvelopeBudget");
 export const PATH = fm.joinPath(DIR, "data.json");
 const BACKUP = fm.joinPath(DIR, "data-backup.json");
 

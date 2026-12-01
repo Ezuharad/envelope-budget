@@ -26,8 +26,11 @@ test("build: the page and the Scriptable side only share src/shared/", () => {
   assert.deepEqual(script.filter(f => f.startsWith("page/") && f !== "page/styles.css"), [], "the Scriptable side can't use page code");
 });
 
-test("build: one script, starting with Scriptable's icon line, with the page inside", () => {
-  assert.match(b.code, /^\/\/ icon-color: green; icon-glyph: envelope;\n/);
+test("build: one script, starting with Scriptable's icon line and the stamp, with the page inside", () => {
+  const stampLine = /^\/\/ icon-color: green; icon-glyph: envelope;\n\/\/ Gudget \d+\.\d+\.\d+ · build \d+ · [0-9a-f]{7}\n/;
+  assert.match(b.code, stampLine);
+  assert.match(fs.readFileSync(path.join(SRC_DIR, "..", "dist", "Envelope Budget.js"), "utf8"), stampLine, "dist keeps the stamp line");
+  assert.ok(b.code.includes(`// Gudget `) && b.code.split("\n")[1].endsWith(b.stamp), "the line has this build's stamp");
   assert.ok(!/^\s*(import|export)\b/m.test(b.code), "no import/export left");
   assert.ok(!/<\/script/i.test(b.page.code), "the page code can't end its <script> early");
 });

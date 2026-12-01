@@ -268,8 +268,8 @@ transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .swipe-del.restore{background:var(--blue)}
 .trash-ico{display:flex;width:18px;margin-right:8px;flex:none;font-style:normal}.trash-ico svg{width:18px;height:18px;color:var(--sec)!important}
 .meta .trash-ico{display:inline-flex;width:12px;margin-right:5px;vertical-align:-1px}.meta .trash-ico svg{width:12px;height:12px}
-.version{text-align:center;color:var(--sec);font-size:13px;margin:26px 0 2px}
-.build{text-align:center;color:var(--ter);font-size:11px;margin:0 0 4px;font-variant-numeric:tabular-nums}
+.set-row .val.accent{color:var(--blue)}
+#version{font-variant-numeric:tabular-nums}
 .tm-cell{position:absolute;border-radius:5px;padding:5px 6px;text-align:left;color:#fff;overflow:hidden;display:flex;flex-direction:column;
 justify-content:flex-start;gap:1px;transition:opacity .2s,filter .2s;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .tm-cell span{font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}

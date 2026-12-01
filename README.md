@@ -10,9 +10,11 @@ An envelope budgeting app for [Scriptable](https://scriptable.app) on iPhone, wi
 
 ## Install on the phone
 
-1. Copy the contents of `dist/Envelope Budget.js` (the whole app in one file, built from `src/`; also attached to each release).
+1. Download [the latest release](https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js) and copy its contents (it's `dist/Envelope Budget.js`: the whole app in one file, built from `src/`).
 2. In Scriptable, create a new script, paste, and name it **Envelope Budget**.
 3. Tap ▶ to run it.
+
+**Updating:** Settings → About → Software Update checks GitHub's latest release, and installs it over the script when you tap it (the old copy is kept as `EnvelopeBudget/script-backup.js`). Close the app and open it again to use the new version. Versions before 2.2.0 don't have this: paste the new file over the script once.
 
 Data lives in `iCloud Drive/Scriptable/EnvelopeBudget/data.json` (a backup copy is written on each launch). Plaid keys and bank tokens are stored in the iOS Keychain, never in that file.
 
@@ -30,7 +32,11 @@ npm run screenshots               # PNGs of every screen in screenshots/
 npm run mock                      # interactive mock at http://localhost:4173
 ```
 
-Settings shows the Gudget version (`src/script/config.js`, changed by hand for changes you can see) and under it the build stamp, which the build makes: `Build 57 · 3f9a2c1` is the number of commits that changed the code and a fingerprint of the exact file, so you can tell which copy is on the phone.
+Settings → About shows the Gudget version (`src/script/config.js`, changed by hand for changes you can see) with the build stamp, which the build makes: `2.2.0 (57 · 3f9a2c1)` means build 57 (commits that changed the code) and a fingerprint of the exact file, so you can tell which copy is on the phone. The same stamp is the file's second line, `// Gudget 2.2.0 · build 57 · 3f9a2c1`.
+
+### Releasing
+
+The repo lives on a private Forgejo server and is mirrored to [GitHub](https://github.com/Ezuharad/envelope-budget). To release: bump `VERSION`, `npm test`, commit (with the built `dist/`), and tag `vX.Y.Z`. When the tag reaches GitHub, `.github/workflows/release.yml` checks the file is built from that commit and matches the tag, and makes the GitHub release that Software Update downloads.
 
 If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm test`.
 
