@@ -58,7 +58,7 @@
 
 const CURRENCY = "$";
 // Shown at the bottom of Settings. Bump it with each change.
-const VERSION = "1.3";
+const VERSION = "1.4";
 
 // ================================================================ storage
 let fm;
@@ -121,7 +121,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .icon{color:var(--blue);width:44px;height:44px;display:grid;place-items:center;margin-right:-10px}
 .icon svg{width:24px;height:24px}
 .large{font-size:34px;font-weight:700;letter-spacing:.3px;margin:0 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.subtitle{color:var(--sec);margin:-8px 0 14px}
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+.title-row .large{margin:0;min-width:0}
 .hero{background:var(--card);border-radius:14px;padding:16px}
 .hero-label{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
 .hero-amt{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px;margin:2px 0 0}
@@ -151,7 +152,6 @@ body.dragging .env{animation:none}
 body.dragging .env:not(.lifted){transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .env.lifted{z-index:5;box-shadow:0 16px 36px rgba(0,0,0,.28)}
 @keyframes jiggle{from{transform:rotate(-.45deg)}to{transform:rotate(.45deg)}}
-.foot{text-align:center;color:var(--sec);font-size:13px;margin:16px 0}
 .empty{text-align:center;color:var(--sec);padding:36px 20px}
 .empty svg{width:56px;height:56px;color:var(--ter);margin-bottom:8px}
 .empty b{display:block;color:var(--label);font-size:20px;margin-bottom:4px}
@@ -240,7 +240,6 @@ max-height:calc(100% - env(safe-area-inset-top) - 56px)}
 .chips{display:flex;flex-direction:column;gap:7px;margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums}
 .chips>span,.chips>button{display:flex;align-items:center;min-width:0;width:100%;text-align:left;font-size:inherit}
 .chips button{transition:opacity .15s}.chips .off{opacity:.4}
-.chips .hint{font-size:12px;color:var(--sec);margin-top:2px}
 .swipe-body[data-act]:active{background:linear-gradient(var(--fill),var(--fill)),var(--card)}
 .pick{flex:1;display:flex;align-items:center;background:var(--card);border-radius:10px;height:44px;padding:0 12px;position:relative}
 .pick select{flex:1;min-width:0;height:100%;border:0;background:none;font:inherit;font-size:16px;color:var(--label);-webkit-appearance:none;appearance:none;outline:none}
@@ -294,7 +293,6 @@ opacity:0;transform:translate(-50%,-40px);pointer-events:none}
 #ptr svg{width:30px;height:30px;display:block}
 #ptr.spin svg{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.conn-acts{display:flex;gap:18px;margin-top:2px}.conn-acts .link{padding:6px 0;font-size:15px}
 .layer .only-move{display:none}.mode-move .only-move{display:flex}.mode-move .only-exp{display:none}
 .only-move{align-items:center}.only-move .pick{min-width:0}
 .arrow{color:var(--sec);font-size:18px;flex:none}
@@ -432,7 +430,6 @@ function app(DATA, CUR, VER) {
     : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
 
   const I = {
-    plus: '<svg viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>',
     grip: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     env: '<svg viewBox="0 0 28 28"><rect x="3.5" y="6.5" width="21" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 8.5l9.5 6.5 9.5-6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
     chart: '<svg viewBox="0 0 28 28"><path d="M4.5 4.5v19h19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M8.5 8.5l5 6 4-3 5.5 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -515,6 +512,8 @@ function app(DATA, CUR, VER) {
 
   // ---------------------------------------------------------- state & render
   const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}</button>`;
+  // Large title with the Settings gear on the same line.
+  const title = name => `<div class="title-row"><h1 class="large">${name}</h1>${gearBtn()}</div>`;
   const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, hidden: new Set(), inboxView: "sort", archQuery: "" };
   const view = $("#view");
 
@@ -560,9 +559,8 @@ function app(DATA, CUR, VER) {
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0), tl = tb - ts;
     const nav = `<header class="nav">
-      <button class="link" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>
-      ${gearBtn()}</header>
-      <h1 class="large">Envelopes</h1>`;
+      <button class="link" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button></header>
+      ${title("Envelopes")}`;
     if (!rows.length) return nav + `<div class="empty">${I.env}<b>No envelopes yet</b>Create one for each thing you budget for, like groceries or rent.<br><button class="pill" data-act="add">Create Envelope</button></div>`;
     return nav + `
       <section class="hero">
@@ -595,7 +593,7 @@ function app(DATA, CUR, VER) {
       return { e, budget, spent, left: budget - spent };
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0);
-    return `<header class="nav"><span></span>${gearBtn()}</header><h1 class="large">History</h1>
+    return `<header class="nav"></header>${title("History")}
       <div class="month">
         <button class="chev" data-act="prev" aria-label="Previous month">${I.left}</button>
         <div>${MONTHS[m]} ${y}</div>
@@ -658,7 +656,7 @@ function app(DATA, CUR, VER) {
   // Expenses tab: everything (plus moves), newest first, grouped by month,
   // with a search bar on top.
   function archHTML() {
-    const head = `<header class="nav"><span></span>${gearBtn()}</header><h1 class="large">Expenses</h1>`;
+    const head = `<header class="nav"></header>${title("Expenses")}`;
     if (!data.expenses.length && !data.moves.length)
       return head + `<div class="empty">${I.list}<b>No expenses yet</b>Expenses you add to any envelope show up here.</div>`;
     return head + `<div class="search">${I.search}
@@ -1183,8 +1181,7 @@ function app(DATA, CUR, VER) {
   }
 
   function inboxHTML() {
-    const head = `<header class="nav"><span></span>${gearBtn()}</header>
-      <h1 class="large">Inbox</h1>`;
+    const head = `<header class="nav"></header>${title("Inbox")}`;
     if (!bankState.ready) return head + `<div class="empty">Loading…</div>`;
     if (!bankState.configured) return head + `<div class="empty">${I.bank}<b>Import from your bank</b>
       Connect your card through Plaid and new charges will show up here to sort into envelopes.<br>
@@ -1235,7 +1232,7 @@ function app(DATA, CUR, VER) {
     return byMonth(bank.trash, r => chargeRow(r, "trash"));
   }
 
-  // "Banks" sub-tab: every connection with its accounts under it. Tap either
+  // Settings → Banks: every connection with its accounts under it. Tap either
   // for the bank's page.
   const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
   function bankStatus(it) {
@@ -1371,7 +1368,7 @@ function app(DATA, CUR, VER) {
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
         : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
       <label class="toggle"><span>Always put “${esc(r.merchant)}” here</span><input type="checkbox" id="remember" checked><i></i></label>
-      <button class="danger-btn" id="ignore" style="margin-top:14px">Move to Trash</button>`);
+      <button class="danger-btn" id="totrash" style="margin-top:14px">Move to Trash</button>`);
     $("#cancel", sheet).onclick = close;
     $("#remember", sheet).onchange = e => { remember = e.target.checked; };
     sheet.addEventListener("click", e => {
@@ -1389,7 +1386,7 @@ function app(DATA, CUR, VER) {
       save(); close(); render();
       toast(`${r.merchant} → ${env.name}${extra ? ` (+${extra} more)` : ""}`);
     });
-    $("#ignore", sheet).onclick = () => { trashCharge(id); save(); close(); render(); toast("Moved to Trash"); };
+    $("#totrash", sheet).onclick = () => { trashCharge(id); save(); close(); render(); toast("Moved to Trash"); };
   }
 
   // ---------------------------------------------------------- settings
@@ -1626,7 +1623,7 @@ function app(DATA, CUR, VER) {
     settings: () => settingsSheet(),
     plaidkeys: () => plaidKeysSheet(),
     bank: id => bankSheet(id),
-    inboxdel: id => ignoreCharge(id),
+    inboxdel: id => deleteCharge(id),
     restore: id => restoreCharge(id),
     trashitem: id => trashSheet(id),
     bankconnect: () => connectBank(),
@@ -1784,7 +1781,7 @@ function app(DATA, CUR, VER) {
     swipeIcon(el, 0);
     const b = $(".swipe-body", el); b.style.transform = ""; el.classList.remove("open");
     if (openSwipe === el) openSwipe = null;
-    // Hide the Delete button once the row has slid back over it.
+    // Hide what's behind the row once it has slid back over it.
     setTimeout(() => { if (!el.classList.contains("open")) el.classList.remove("swiping"); }, 260);
   }
   document.addEventListener("touchstart", e => {
@@ -1823,7 +1820,7 @@ function app(DATA, CUR, VER) {
 
   function swipeDelete(el) {
     const k = el.dataset.kind, id = el.dataset.id;
-    if (k === "inbox") ignoreCharge(id);
+    if (k === "inbox") deleteCharge(id);
     else if (k === "trash") restoreCharge(id);
     else if (k === "rule") forgetRule(id);
     else deleteExpense(id);
@@ -1847,7 +1844,8 @@ function app(DATA, CUR, VER) {
     const { trashedAt, ...row } = r;
     return row;
   }
-  function ignoreCharge(id) { trashCharge(id); save(); collapseRow("inbox", id, render); }
+  // Swiped away in To Sort: into the Trash.
+  function deleteCharge(id) { trashCharge(id); save(); collapseRow("inbox", id, render); }
   function restoreCharge(id) {
     const row = untrash(id); if (!row) return;
     bank.inbox.push(row); save(); collapseRow("trash", id, render);

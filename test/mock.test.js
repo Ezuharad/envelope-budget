@@ -48,7 +48,7 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     assert.ok(d.expenses.filter(x => x.plaidId).length > 10, "earlier card charges are already sorted");
 
     // Another bank through the fake sign-in page.
-    await app.locator('header [data-act="settings"]').click();         // Settings → Banks
+    await app.locator('.title-row [data-act="settings"]').click();         // Settings → Banks
     await app.locator(".layer #banks").click();
     await app.locator('.layer [data-act="bankconnect"]').click();      // Connect Another
     await page.selectOption("#pBank", "Wells Fargo");

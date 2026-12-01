@@ -138,7 +138,7 @@ function makeEnv({ session = null, widget = null } = {}) {
       constructor(url) { this.url = url; this.method = "GET"; this.headers = {}; this.body = null; this.timeoutInterval = 60; }
       async loadJSON() {
         const u = new URL(this.url);
-        if (!/^(sandbox|production)\.plaid\.com$/.test(u.host)) throw new Error(`The mock doesn't connect to the internet (${u.host}).`);
+        if (!/^production\.plaid\.com$/.test(u.host)) throw new Error(`The mock doesn't connect to the internet (${u.host}).`);
         let body = {};
         try { body = JSON.parse(this.body || "{}"); } catch (e) {}
         await sleep(200 + Math.random() * 300);

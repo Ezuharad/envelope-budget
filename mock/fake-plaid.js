@@ -60,7 +60,7 @@ export class FakePlaid {
 
   // ------------------------------------------------------------ API
   handle(url, body) {
-    const path = url.replace(/^https:\/\/(sandbox|production)\.plaid\.com/, "");
+    const path = url.replace(/^https:\/\/production\.plaid\.com/, "");
     const err = (code, msg, type = "INVALID_INPUT") => ({ error_type: type, error_code: code, error_message: msg, display_message: null });
     if (!body.client_id || !body.secret) return err("INVALID_API_KEYS", "client_id and secret are required", "INVALID_REQUEST");
     if (this.state.rejectKeys) return err("INVALID_API_KEYS", "invalid client_id or secret provided");

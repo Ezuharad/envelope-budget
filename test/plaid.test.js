@@ -102,8 +102,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     // Move a charge to the Trash from its sheet.
     await page.click('.swipe-body[data-act="sort"]:has-text("Amazon")');
     await sleep(450);
-    assert.equal(await sheet().locator("#ignore").innerText(), "Move to Trash");
-    await sheet().locator("#ignore").click();
+    assert.equal(await sheet().locator("#totrash").innerText(), "Move to Trash");
+    await sheet().locator("#totrash").click();
     await sleep(400);
     assert.deepEqual(await inboxNames(), ["Shell"]);
 
@@ -160,7 +160,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
 
     // Settings → Banks: the bank, with its accounts under it.
     const openBanks = async () => {
-      await page.click('header [data-act="settings"]');
+      await page.click('.title-row [data-act="settings"]');
       await sleep(450);
       await sheet().locator("#banks").click();
       await sleep(450);

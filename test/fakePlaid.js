@@ -42,7 +42,7 @@ function createFakePlaid() {
   };
 
   function handle(url, b) {
-    const path = url.replace(/^https:\/\/(sandbox|production)\.plaid\.com/, "");
+    const path = url.replace(/^https:\/\/production\.plaid\.com/, "");
     state.calls.push(path);
     if (b.client_id !== KEYS.client_id || b.secret !== KEYS.secret)
       return { error_code: "INVALID_API_KEYS", error_message: "invalid client_id or secret provided" };

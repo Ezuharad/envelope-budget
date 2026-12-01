@@ -13,7 +13,7 @@ A personal envelope budgeting app that runs in **Scriptable** on the owner's iPh
 
 - **Storage:** iCloud `EnvelopeBudget/data.json`, backup on launch, corrupt files kept aside.
 - **`CSS`:** iOS-style design with light/dark variables (`--bg`, `--card`, `--label`, `--sec`, `--fill`, `--c-<color>` for envelope colors).
-- **`app(DATA, CUR)`:** everything that runs *inside the web view*. It is inlined with `app.toString()`, so it **cannot reference anything outside itself** (no outer constants or helpers). Backslashes inside template strings in the outer code get unescaped once, so double them.
+- **`app(DATA, CUR, VER)`:** everything that runs *inside the web view*. It is inlined with `app.toString()`, so it **cannot reference anything outside itself** (no outer constants or helpers). Backslashes inside template strings in the outer code get unescaped once, so double them.
 - **`PLAID`:** runs on the Scriptable side. Plaid keys and access tokens live in `Keychain` under `envbudget.plaid.*`, never in data.json. Production only (Sandbox mode was removed once tested).
 - **Widget (`buildWidget`, `w*` helpers):** native `ListWidget` code; it duplicates a few rules from the app (pace color, moves in budgets, bars mode, `W_SIGN_IN` = the app's `needsLogin` codes), so keep them in step. Widget sizes come from a per-screen table (`widgetBox`); nothing may use fixed widths.
 - **Run section:** widget path, or present the web view and run the message loop.
@@ -37,7 +37,7 @@ Old files must keep loading; add new fields with defaults (`data.x = data.x || â
 
 - No hint or tip text in the UI ("swipe left to delete", "tap toâ€¦" etc.). Warnings before something irreversible are fine.
 - Bars show what's **left** by default (full at the start of the month); Settings can switch them to what's spent. Orange = spending ahead of an even pace; red = over budget.
-- Settings live behind an iOS-style gear at the top right of every tab: Bars show, Banks, Plaid Keys, Remembered Merchants, and "Gudget vX" at the bottom (bump `VERSION` with each change). New Envelope is a button under the envelope list (like Connect Another).
+- Settings live behind an iOS-style gear on the large-title line of every tab (right side): Bars show, Banks, Plaid Keys, Remembered Merchants, and "Gudget vX" at the bottom (bump `VERSION` with each change). New Envelope is a button under the envelope list (like Connect Another).
 - Jiggle mode by holding an envelope; no Edit button (a Done button appears only while jiggling).
 - Today in the calendar is an inverted cell, not a colored circle.
 - Burn-down scrub readout shows only date and amount left, on one line (it must not change the layout). Its y-axis uses even, round steps and extends below $0 by whole steps when overspent.

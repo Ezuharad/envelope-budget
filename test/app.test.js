@@ -111,7 +111,7 @@ test("expenses: add with title and note, then edit and delete", () => withApp(as
   assert.equal(d.expenses.some(e => e.id === x.id), false);
 }));
 
-test("expenses: Delete button only appears while sliding a row", () => withApp(async ({ page }) => {
+test("expenses: what's behind a row only appears while sliding it", () => withApp(async ({ page }) => {
   await page.click('[data-id="arch"]');
   const delVisible = () => page.$eval(".swipe-del", b => getComputedStyle(b).visibility);
   assert.equal(await delVisible(), "hidden");
@@ -313,7 +313,7 @@ test("no hint or tip text anywhere", () => withApp(async ({ page }) => {
 test("settings: a gear on every tab; bars can show money spent", () => withApp(async ({ page, saved, sheet }) => {
   for (const tab of ["env", "hist", "arch", "inbox"]) {
     await page.click(`[data-act="tab"][data-id="${tab}"]`);
-    assert.equal(await page.locator('header [data-act="settings"]').count(), 1, tab);
+    assert.equal(await page.locator('.title-row [data-act="settings"]').count(), 1, tab);
   }
   await page.click('[data-act="tab"][data-id="env"]');
   // Rent is fully spent: no bar when showing what's left, a full one when showing what's spent.
