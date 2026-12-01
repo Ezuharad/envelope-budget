@@ -1,7 +1,18 @@
 // Envelope Budget for Scriptable (web UI + widget + Plaid)
 // icon-color: green; icon-glyph: envelope;
 //
+// Settings (gear, top right on every tab)
+//   • Bars show: Money Left (full on the 1st, shrinking) or Money Spent.
+//   • Banks: each bank with its accounts. Tap one to turn off importing
+//     (it stays connected), reconnect, or disconnect.
+//   • Plaid Keys: your Production client ID + secret.
+//   • Remembered Merchants: charges from these skip the Inbox and go straight
+//     into their envelope (or the Trash). Search, tap to change, swipe left
+//     to delete, or add one before its first charge arrives.
+//   • The version is at the bottom.
+//
 // Envelopes tab
+//   • Tap New Envelope under the list to add one.
 //   • Tap an envelope to log an expense (or refund) with a title and note.
 //   • Hold an envelope until the list jiggles, then drag to reorder.
 //     In jiggle mode tap ⊖ to delete, tap a card to rename / change budget
@@ -15,6 +26,9 @@
 //   • Switch the chart card to Calendar to see each day's spending by
 //     envelope (bigger dot = more spent; a ring = a refund); tap a day for
 //     its breakdown.
+//   • Breakdown shows the month's merchants as areas sized by spending,
+//     coloured by envelope. Untitled expenses and merchants too small to
+//     label go into each envelope's Misc. Tap an area for its expenses.
 //   • Tap a legend entry to hide / show that envelope on the chart.
 //   • Tap an envelope for its own chart and expenses. Tap an expense to edit
 //     it (amount, title, note, date, envelope); swipe left to delete.
@@ -23,22 +37,28 @@
 //     to delete.
 //
 // Inbox tab (bank import through Plaid)
-//   • Gear → paste your Plaid client ID + secret (Sandbox or Production).
-//   • Connect your card; new charges land in the Inbox each time the app
-//     opens (or tap Sync Now). Tap one to put it in an envelope; the app can
-//     remember the merchant and sort future charges automatically.
+//   • Settings → Plaid Keys, then connect your card. New charges land in the
+//     Inbox each time the app opens (or pull down to sync). Tap one to put it
+//     in an envelope; the app can remember the merchant and sort future
+//     charges automatically. Swipe left to delete one.
+//   • Trash (the can next to To Sort): deleted charges, kept 30 days. Swipe
+//     left to restore one; tap it to sort it or delete it permanently.
 //   • Keys and bank tokens are stored in the Keychain, not in data.json.
 //
 // Widget
 //   • Add a Scriptable widget to your Home Screen (or Lock Screen), long-press
 //     it → Edit Widget → Script: pick this script. Tap it to open the app.
 //   • Parameter: an envelope's name to show only that envelope.
+//   • Shows the days left in the month, a red count of charges waiting in
+//     the Inbox, and a ⚠ when a bank needs you to sign in again.
 //
 // Data: iCloud Drive/Scriptable/EnvelopeBudget/data.json (v1/v2 files load fine;
 // envelopes gain a "color", expenses gain a "title").
 // A copy of the previous file is kept as data-backup.json on every launch.
 
 const CURRENCY = "$";
+// Shown at the bottom of Settings. Bump it with each change.
+const VERSION = "1.3";
 
 // ================================================================ storage
 let fm;
@@ -73,7 +93,7 @@ function buildHTML(d) {
 <style>${CSS}</style></head>
 <body><main id="view"></main>
 <nav class="tabbar" id="tabbar"></nav>
-<script>(${app.toString()})(${json}, ${JSON.stringify(CURRENCY)});</script>
+<script>(${app.toString()})(${json}, ${JSON.stringify(CURRENCY)}, ${JSON.stringify(VERSION)});</script>
 </body></html>`;
 }
 
@@ -157,11 +177,16 @@ border-top:.5px solid var(--sep);padding:6px 0 max(env(safe-area-inset-bottom),1
 .section-title{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.4px;margin:22px 16px 6px}
 .group{background:var(--card);border-radius:12px;overflow:hidden}
 .swipe{position:relative;overflow:hidden;transition:height .25s,opacity .25s}
-.swipe-del{position:absolute;right:0;top:0;bottom:0;width:88px;background:var(--red);color:#fff;font-weight:500;font-size:15px;visibility:hidden}
+.swipe-del{position:absolute;inset:0;background:var(--red);color:#fff;visibility:hidden;display:flex;justify-content:flex-end}
+.swipe-del .sd{width:var(--w,0px);flex:none;display:grid;place-items:center;overflow:hidden;transition:width .25s cubic-bezier(.2,.8,.2,1)}
+.swipe-del svg{width:26px;height:26px;overflow:visible;transform:scale(.55);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+.swipe-del .lid{transform-box:fill-box;transform-origin:100% 100%;transition:transform .2s}
+.swipe-del .arr{transform-box:fill-box;transform-origin:50% 50%;transition:transform .35s}
+.swipe.dragging .swipe-del .sd,.swipe.dragging .swipe-del svg,.swipe.dragging .swipe-del .lid,.swipe.dragging .swipe-del .arr{transition:none}
 .swipe.swiping .swipe-del,.swipe.open .swipe-del{visibility:visible}
 .swipe-body{position:relative;background:var(--card);display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:58px;
 transition:transform .25s cubic-bezier(.2,.8,.2,1)}
-.swipe:not(:last-child) .swipe-body::after{content:"";position:absolute;left:16px;right:0;bottom:0;height:.5px;background:var(--sep)}
+.swipe:not(:last-child) .swipe-body::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:.5px;background:var(--sep)}
 .swipe .main{flex:1;min-width:0}
 .c-grid{stroke:var(--sep);stroke-width:1}
 .c-zero{stroke:var(--red);stroke-width:1.2;opacity:.7}
@@ -180,6 +205,7 @@ transform:translateY(100%);transition:transform .34s cubic-bezier(.2,.9,.25,1);o
 max-height:calc(100% - env(safe-area-inset-top) - 56px)}
 .layer.kb .sheet{max-height:100%}
 .layer.open .backdrop{opacity:1}.layer.open .sheet{transform:none}
+.layer.closing{pointer-events:none}
 .grabber{width:36px;height:5px;border-radius:3px;background:var(--ter);margin:0 auto 4px}
 .sheet-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
 .sheet-head .link:last-child{justify-self:end}.sheet-head .link:first-child{justify-self:start}
@@ -250,11 +276,11 @@ font:600 11px/18px -apple-system,system-ui,sans-serif;font-style:normal;text-ali
 .banner{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14px;color:var(--sec)}
 .banner div{flex:1}.banner b{display:block;color:var(--label);font-size:15px}
 .conn{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:58px;position:relative}
-.conn+.conn::before{content:"";position:absolute;left:16px;right:0;top:0;height:.5px;background:var(--sep)}
+.conn+.conn::before{content:"";position:absolute;left:16px;right:16px;top:0;height:.5px;background:var(--sep)}
 .conn .main{flex:1;min-width:0}
 .bank-ico{width:30px;height:30px;color:var(--blue);flex:none;align-self:flex-start;margin-top:2px}.bank-ico svg{width:30px;height:30px}
 .pickenv button{display:flex;align-items:center;width:100%;padding:0 16px;min-height:50px;text-align:left;position:relative}
-.pickenv button+button::before{content:"";position:absolute;left:34px;right:0;top:0;height:.5px;background:var(--sep)}
+.pickenv button+button::before{content:"";position:absolute;left:34px;right:16px;top:0;height:.5px;background:var(--sep)}
 .pickenv button span:not(.dot){flex:1}.pickenv button svg{color:var(--ter)}
 .pickenv button:active{background:var(--fill)}
 .toggle{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:0 16px;min-height:50px;margin-top:10px;font-size:15px}
@@ -284,10 +310,43 @@ opacity:0;transform:translate(-50%,-40px);pointer-events:none}
 background:rgba(30,30,30,.92);color:#fff;padding:10px 18px;border-radius:20px;font-size:15px;font-weight:500;
 transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.add-btn{width:100%;background:var(--card);color:var(--blue);border-radius:12px;height:50px;margin-top:14px}
+.add-btn:active{background:linear-gradient(var(--fill),var(--fill)),var(--card)}
+.sheet.full{height:calc(100% - env(safe-area-inset-top) - 56px)}
+.sheet .search{margin:4px 0 12px}
+.set-row{display:flex;align-items:center;gap:10px;width:100%;padding:0 16px;min-height:48px;text-align:left;position:relative}
+.set-row+.set-row::before{content:"";position:absolute;left:16px;right:16px;top:0;height:.5px;background:var(--sep)}
+.set-row span{flex:1}.set-row .val{flex:none;color:var(--sec)}.set-row svg{color:var(--ter);flex:none}
+.set-row:active,.bank-card .conn:active,.acct:active{background:var(--fill)}
+.bank-card{margin-bottom:12px}
+.bank-card .conn{width:100%;text-align:left}
+.bank-card .conn .disclosure,.acct .disclosure{align-self:center}
+.bank-card .conn{min-height:66px}
+.bank-card .conn .name{font-size:19px;font-weight:700}
+.acct{display:flex;align-items:center;gap:10px;width:100%;padding:6px 16px 6px 58px;min-height:48px;text-align:left;position:relative;font-size:15px}
+.acct::before{content:"";position:absolute;left:58px;right:16px;top:0;height:.5px;background:var(--sep)}
+.acct-ico{width:20px;height:20px;color:var(--sec);flex:none;display:flex}.acct-ico svg{width:20px;height:20px}
+.acct .main{flex:1;min-width:0}
+.acct-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.paused .bank-ico{color:var(--ter)}
+.pickenv .tick{display:flex;visibility:hidden}.pickenv .tick svg{color:var(--blue)}
+.pickenv button.on .tick{visibility:visible}
+.tm{position:relative;border-radius:10px;overflow:hidden}
+.inbox-seg button:last-child{display:grid;place-items:center}.inbox-seg svg{width:19px;height:19px;display:block}
+.swipe-del.restore{background:var(--blue)}
+.trash-ico{display:flex;width:18px;margin-right:8px;flex:none;font-style:normal}.trash-ico svg{width:18px;height:18px;color:var(--sec)!important}
+.meta .trash-ico{display:inline-flex;width:12px;margin-right:5px;vertical-align:-1px}.meta .trash-ico svg{width:12px;height:12px}
+.version{text-align:center;color:var(--sec);font-size:13px;margin:26px 0 4px}
+.tm-cell{position:absolute;border-radius:5px;padding:5px 6px;text-align:left;color:#fff;overflow:hidden;display:flex;flex-direction:column;
+justify-content:flex-start;gap:1px;transition:opacity .2s,filter .2s;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.tm-cell span{font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tm-cell small{font-size:11px;opacity:.9;font-variant-numeric:tabular-nums}
+.tm-cell.dim{filter:saturate(.35);opacity:.35!important}
+.tm-cell.sel{box-shadow:inset 0 0 0 2px var(--card)}
 `;
 
 // Everything below runs inside the web view.
-function app(DATA, CUR) {
+function app(DATA, CUR, VER) {
   const data = DATA;
   data.envelopes = data.envelopes || [];
   data.expenses = data.expenses || [];
@@ -297,8 +356,10 @@ function app(DATA, CUR) {
   data.bank.items = data.bank.items || [];
   data.bank.inbox = data.bank.inbox || [];
   data.bank.ignored = data.bank.ignored || [];
+  data.bank.trash = data.bank.trash || [];   // deleted Inbox charges, kept 30 days: { ...row, trashedAt }
   data.bank.rules = data.bank.rules || {};
   data.bank.ruleNames = data.bank.ruleNames || {};
+  data.settings = data.settings || {};   // { bars: "left" | "spent" }
 
   // ---------------------------------------------------------- bridge
   // Messages to the Scriptable side queue up here until it asks for the next
@@ -377,7 +438,14 @@ function app(DATA, CUR) {
     chart: '<svg viewBox="0 0 28 28"><path d="M4.5 4.5v19h19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M8.5 8.5l5 6 4-3 5.5 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     list: '<svg viewBox="0 0 28 28"><path d="M10 8h13M10 14h13M10 20h13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="5.5" cy="8" r="1.4" fill="currentColor"/><circle cx="5.5" cy="14" r="1.4" fill="currentColor"/><circle cx="5.5" cy="20" r="1.4" fill="currentColor"/></svg>',
     inbox: '<svg viewBox="0 0 28 28"><path d="M4.5 15.5l3-9.5h13l3 9.5v6a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4.5 15.5h5.5a4 4 0 0 0 8 0h5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
-    gear: '<svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round" d="M22.26 10.29 L22.26 13.71 L19.96 13.98 L19.03 16.23 L20.46 18.05 L18.05 20.46 L16.23 19.03 L13.98 19.96 L13.71 22.26 L10.29 22.26 L10.02 19.96 L7.77 19.03 L5.95 20.46 L3.54 18.05 L4.97 16.23 L4.04 13.98 L1.74 13.71 L1.74 10.29 L4.04 10.02 L4.97 7.77 L3.54 5.95 L5.95 3.54 L7.77 4.97 L10.02 4.04 L10.29 1.74 L13.71 1.74 L13.98 4.04 L16.23 4.97 L18.05 3.54 L20.46 5.95 L19.03 7.77 L19.96 10.02Z M15.4 12a3.4 3.4 0 1 0-6.8 0a3.4 3.4 0 1 0 6.8 0Z"/></svg>',
+    // Like iOS's "gearshape" symbol.
+    gear: '<svg viewBox="0 0 24 24"><path d="M12 1.8L12.4 1.81L12.8 1.83L13.2 1.87L13.53 2.36L13.7 3.43L13.82 4.43L14.04 4.78L14.32 4.87L14.6 4.96L14.87 5.07L15.14 5.19L15.4 5.32L15.66 5.46L16.07 5.36L16.85 4.73L17.74 4.1L18.31 3.99L18.62 4.24L18.92 4.51L19.21 4.79L19.49 5.08L19.76 5.38L20.01 5.69L19.9 6.26L19.27 7.15L18.64 7.93L18.54 8.34L18.68 8.6L18.81 8.86L18.93 9.13L19.04 9.4L19.13 9.68L19.22 9.96L19.57 10.18L20.57 10.3L21.64 10.47L22.13 10.8L22.17 11.2L22.19 11.6L22.2 12L22.19 12.4L22.17 12.8L22.13 13.2L21.64 13.53L20.57 13.7L19.57 13.82L19.22 14.04L19.13 14.32L19.04 14.6L18.93 14.87L18.81 15.14L18.68 15.4L18.54 15.66L18.64 16.07L19.27 16.85L19.9 17.74L20.01 18.31L19.76 18.62L19.49 18.92L19.21 19.21L18.92 19.49L18.62 19.76L18.31 20.01L17.74 19.9L16.85 19.27L16.07 18.64L15.66 18.54L15.4 18.68L15.14 18.81L14.87 18.93L14.6 19.04L14.32 19.13L14.04 19.22L13.82 19.57L13.7 20.57L13.53 21.64L13.2 22.13L12.8 22.17L12.4 22.19L12 22.2L11.6 22.19L11.2 22.17L10.8 22.13L10.47 21.64L10.3 20.57L10.18 19.57L9.96 19.22L9.68 19.13L9.4 19.04L9.13 18.93L8.86 18.81L8.6 18.68L8.34 18.54L7.93 18.64L7.15 19.27L6.26 19.9L5.69 20.01L5.38 19.76L5.08 19.49L4.79 19.21L4.51 18.92L4.24 18.62L3.99 18.31L4.1 17.74L4.73 16.85L5.36 16.07L5.46 15.66L5.32 15.4L5.19 15.14L5.07 14.87L4.96 14.6L4.87 14.32L4.78 14.04L4.43 13.82L3.43 13.7L2.36 13.53L1.87 13.2L1.83 12.8L1.81 12.4L1.8 12L1.81 11.6L1.83 11.2L1.87 10.8L2.36 10.47L3.43 10.3L4.43 10.18L4.78 9.96L4.87 9.68L4.96 9.4L5.07 9.13L5.19 8.86L5.32 8.6L5.46 8.34L5.36 7.93L4.73 7.15L4.1 6.26L3.99 5.69L4.24 5.38L4.51 5.08L4.79 4.79L5.08 4.51L5.38 4.24L5.69 3.99L6.26 4.1L7.15 4.73L7.93 5.36L8.34 5.46L8.6 5.32L8.86 5.19L9.13 5.07L9.4 4.96L9.68 4.87L9.96 4.78L10.18 4.43L10.3 3.43L10.47 2.36L10.8 1.87L11.2 1.83L11.6 1.81Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3v1.7M6.5 6.5l.9 12.6c.1 1 .9 1.9 2 1.9h5.2c1 0 1.9-.8 2-1.9l.9-12.6M10.2 10.5v6.5M13.8 10.5v6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    card: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 10.2h18" stroke="currentColor" stroke-width="2.2"/></svg>',
+    // Behind a sliding row: a can whose lid opens, and a turning "back" arrow.
+    binLid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><path d="M4.5 6.5h15M9.5 6.5V4.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3v1.7"/></g><path d="M6.5 6.5l.9 12.6c.1 1 .9 1.9 2 1.9h5.2c1 0 1.9-.8 2-1.9l.9-12.6M10.2 10.5v6.5M13.8 10.5v6.5"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g class="arr"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></svg>',
+    tick: '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     spinner: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     bank: '<svg viewBox="0 0 28 28"><path d="M4 11L14 5l10 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 12v8M11.5 12v8M16.5 12v8M21 12v8M4 23h20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
     check: '<svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 14.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -446,16 +514,20 @@ function app(DATA, CUR) {
   }
 
   // ---------------------------------------------------------- state & render
-  const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, hidden: new Set(), inboxView: "sort", archQuery: "" };
+  const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}</button>`;
+  const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, hidden: new Set(), inboxView: "sort", archQuery: "" };
   const view = $("#view");
 
+  // Open sheets that show app data refresh themselves after every change.
+  const liveSheets = new Set();
   function render() {
     ensureSnapshot();
+    liveSheets.forEach(f => f());
     document.body.classList.toggle("edit", state.edit);
     if (state.tab === "env") view.innerHTML = envHTML();
     else if (state.tab === "arch") view.innerHTML = archHTML();
     else if (state.tab === "inbox") view.innerHTML = inboxHTML();
-    else { view.innerHTML = histHTML(); state.histView === "cal" ? mountCalendar() : mountAllChart(); }
+    else { view.innerHTML = histHTML(); mountHist(); }
     renderTabbar();
   }
   function renderTabbar() {
@@ -469,7 +541,13 @@ function app(DATA, CUR) {
 
   // Bars show what's left: full at the start of the month, shrinking as
   // money is spent. Overspent envelopes get an empty, red-tinted track.
+  // Settings can switch them to what's spent: empty on the 1st, filling up.
+  const barsSpent = () => data.settings.bars === "spent";
   function meter(spent, budget, t) {
+    if (barsSpent()) {
+      const pct = budget > 0 ? Math.max(0, Math.min(100, spent / budget * 100)) : spent > 0 ? 100 : 0;
+      return `<div class="meter"><i class="${t}" style="width:${pct}%"></i></div>`;
+    }
     const pct = budget > 0 ? Math.max(0, Math.min(100, (budget - spent) / budget * 100)) : 0;
     return `<div class="meter${spent > budget ? " over" : ""}"><i class="${t}" style="width:${pct}%"></i></div>`;
   }
@@ -483,7 +561,7 @@ function app(DATA, CUR) {
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0), tl = tb - ts;
     const nav = `<header class="nav">
       <button class="link" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>
-      <button class="icon" data-act="add" aria-label="New envelope">${I.plus}</button></header>
+      ${gearBtn()}</header>
       <h1 class="large">Envelopes</h1>`;
     if (!rows.length) return nav + `<div class="empty">${I.env}<b>No envelopes yet</b>Create one for each thing you budget for, like groceries or rent.<br><button class="pill" data-act="add">Create Envelope</button></div>`;
     return nav + `
@@ -505,6 +583,7 @@ function app(DATA, CUR) {
           <div class="grip">${I.grip}</div>
         </div>`).join("")}
       </div>
+      <button class="add-btn" data-act="add">New Envelope</button>
 `;
   }
 
@@ -516,7 +595,7 @@ function app(DATA, CUR) {
       return { e, budget, spent, left: budget - spent };
     });
     const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0);
-    return `<header class="nav"></header><h1 class="large">History</h1>
+    return `<header class="nav"><span></span>${gearBtn()}</header><h1 class="large">History</h1>
       <div class="month">
         <button class="chev" data-act="prev" aria-label="Previous month">${I.left}</button>
         <div>${MONTHS[m]} ${y}</div>
@@ -533,10 +612,11 @@ function app(DATA, CUR) {
         <div class="seg">
           <button data-act="hview" data-id="burn" class="${state.histView === "burn" ? "on" : ""}">Burn-down</button>
           <button data-act="hview" data-id="cal" class="${state.histView === "cal" ? "on" : ""}">Calendar</button>
+          <button data-act="hview" data-id="area" class="${state.histView === "area" ? "on" : ""}">Breakdown</button>
         </div>
-        <div class="chart-head"><span>${state.histView === "cal" ? "Spending by day" : "Remaining by day"}</span><span id="readout"></span></div>
+        <div class="chart-head"><span>${({ cal: "Spending by day", area: "Spending by merchant" })[state.histView] || "Remaining by day"}</span><span id="readout"></span></div>
         <div id="chart"></div>
-        ${state.histView === "cal" ? "" : `<div class="legend" style="--line:var(--label)"><span><i></i>Left overall</span><span><i class="ideal"></i>Even pace</span></div>`}
+        ${state.histView !== "burn" ? "" : `<div class="legend" style="--line:var(--label)"><span><i></i>Left overall</span><span><i class="ideal"></i>Even pace</span></div>`}
         <div class="chips" id="chips"></div>
       </div>
       <div id="daylist"></div>` : `<div class="empty"><b>Nothing here</b>No envelopes or expenses in ${MONTHS[m]} ${y}.</div>`}`;
@@ -554,7 +634,7 @@ function app(DATA, CUR) {
       x.note ? esc(x.note) : "",
     ].filter(Boolean).join(" · ");
     return `<div class="swipe" data-id="${x.id}">
-      <button class="swipe-del" data-act="expdel" data-id="${x.id}">Delete</button>
+      <button class="swipe-del" data-act="expdel" data-id="${x.id}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
       <div class="swipe-body" data-act="expedit" data-id="${x.id}">
         <div class="main"><div class="name" style="font-weight:400">${esc(x.title || (x.cents < 0 ? "Refund" : "Expense"))}</div>
         <div class="meta">${meta}</div></div>
@@ -567,7 +647,7 @@ function app(DATA, CUR) {
     const d = new Date(v.ts), a = envById(v.from), b = envById(v.to);
     const meta = ["Move", `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`, v.note ? esc(v.note) : ""].filter(Boolean).join(" · ");
     return `<div class="swipe" data-id="${v.id}">
-      <button class="swipe-del" data-act="expdel" data-id="${v.id}">Delete</button>
+      <button class="swipe-del" data-act="expdel" data-id="${v.id}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
       <div class="swipe-body" data-act="moveedit" data-id="${v.id}">
         <div class="main"><div class="name" style="font-weight:400">${dot(a)}${esc(a.name)} → ${dot(b)}${esc(b.name)}</div>
         <div class="meta">${meta}</div></div>
@@ -578,7 +658,7 @@ function app(DATA, CUR) {
   // Expenses tab: everything (plus moves), newest first, grouped by month,
   // with a search bar on top.
   function archHTML() {
-    const head = `<header class="nav"></header><h1 class="large">Expenses</h1>`;
+    const head = `<header class="nav"><span></span>${gearBtn()}</header><h1 class="large">Expenses</h1>`;
     if (!data.expenses.length && !data.moves.length)
       return head + `<div class="empty">${I.list}<b>No expenses yet</b>Expenses you add to any envelope show up here.</div>`;
     return head + `<div class="search">${I.search}
@@ -599,7 +679,7 @@ function app(DATA, CUR) {
       groups[groups.length - 1].items.push(it);
     }
     return groups.map(g => `
-      <div class="section-title" style="display:flex;justify-content:space-between"><span>${MONTHS[g.d.getMonth()]} ${g.d.getFullYear()}</span><span>${fmt(sum(g.items.filter(i => i.k === "x").map(i => i.x)))}</span></div>
+      <div class="section-title">${MONTHS[g.d.getMonth()]} ${g.d.getFullYear()}</div>
       <div class="group">${g.items.map(i => i.k === "x" ? expRow(i.x, true) : moveRow(i.x)).join("")}</div>`).join("");
   }
 
@@ -669,15 +749,27 @@ function app(DATA, CUR) {
     const W = box.clientWidth || 315, H = 190;
     const days = daysIn(y, m), last = rem.length - 1;
     const tops = bands.length ? bands[bands.length - 1].top : [];
-    const maxV = Math.max(budget, ...rem, ...tops, 100), minV = Math.min(0, ...rem);
+    const top = Math.max(budget, ...rem, ...tops, 100), bottom = Math.min(0, ...rem);
+    // Round steps ($1, 2, 2.5 or 5 × a power of ten) with 3–6 of them, picking
+    // whichever wastes the least room. Below zero gets whole steps too, so
+    // small overspending doesn't squeeze its label into the $0 line.
+    let best = null;
+    for (let mag = 1; mag <= 1e9; mag *= 10) for (const k of [1, 2, 2.5, 5]) {
+      const step = k * mag * 100, lo = Math.floor(bottom / step) * step, hi = Math.ceil(top / step) * step, n = Math.round((hi - lo) / step);
+      if (n < 3 || n > 6) continue;
+      const waste = (hi - lo) - (top - bottom);
+      if (!best || waste < best.waste) best = { step, lo, hi, waste };
+    }
+    if (!best) best = { step: (top - bottom) / 4, lo: bottom, hi: top };
+    const maxV = best.hi, minV = best.lo;
     const L = 46, R = 8, T = 10, B = 22, pw = W - L - R, ph = H - T - B;
     const X = d => L + d / days * pw, Y = v => T + (maxV - v) / (maxV - minV) * ph;
     const f = n => n.toFixed(1);
     const line = arr => arr.map((v, d) => `${f(X(d))},${f(Y(v))}`);
 
     let s = "";
-    const ticks = [maxV, maxV / 2, 0];
-    if (minV < 0) ticks.push(minV);
+    const ticks = [];
+    for (let v = minV; v <= maxV + 1e-6; v += best.step) ticks.push(Math.round(v));
     for (const v of ticks) {
       s += `<line class="${v === 0 && minV < 0 ? "c-zero" : "c-grid"}" x1="${L}" x2="${W - R}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>`;
       s += `<text class="c-lbl" x="${L - 6}" y="${f(Y(v) + 3.5)}" text-anchor="end">${fmt(v, true)}</text>`;
@@ -846,11 +938,112 @@ function app(DATA, CUR) {
     }
   }
 
+  function mountHist() {
+    if (state.histView === "cal") mountCalendar();
+    else if (state.histView === "area") mountBreakdown();
+    else mountAllChart();
+  }
+
+  // Squarified treemap: rectangles for `vals` (largest first) filling the box,
+  // each with area proportional to its value and as close to square as it can.
+  function treemap(vals, x, y, w, h) {
+    const total = vals.reduce((a, b) => a + b, 0), out = [];
+    if (!total) return out;
+    const areas = vals.map(v => v * w * h / total);
+    const worst = (row, side) => {
+      const s = row.reduce((a, b) => a + b, 0), mx = Math.max(...row), mn = Math.min(...row);
+      return Math.max(side * side * mx / (s * s), s * s / (side * side * mn));
+    };
+    let i = 0;
+    while (i < areas.length) {
+      const side = Math.min(w, h), row = [areas[i]];
+      let j = i + 1;
+      while (j < areas.length && worst([...row, areas[j]], side) <= worst(row, side)) row.push(areas[j++]);
+      const s = row.reduce((a, b) => a + b, 0);
+      if (w >= h) { const cw = s / h; let yy = y; for (const a of row) { out.push({ x, y: yy, w: cw, h: a / cw }); yy += a / cw; } x += cw; w -= cw; }
+      else { const rh = s / w; let xx = x; for (const a of row) { out.push({ x: xx, y, w: a / rh, h: rh }); xx += a / rh; } y += rh; h -= rh; }
+      i = j;
+    }
+    return out;
+  }
+
+  // Breakdown: the month's spending as areas, one block per envelope split
+  // into its merchants (expense titles). Tap an area for its expenses.
+  function mountBreakdown() {
+    const box = $("#chart"); if (!box) return;
+    const { y, m } = state.hist, W = box.clientWidth || 315, H = 260;
+    // Areas are merchants (expense titles). Expenses without a real merchant
+    // (untitled, or titled like their envelope) go into the envelope's Misc.
+    const MISC = "~misc";
+    const merchantOf = (x, e) => {
+      const k = merchantKey(x.title);
+      return !k || k === "expense" || k === "refund" || k === merchantKey(e.name) ? MISC : k;
+    };
+    const all = envelopesForMonth(y, m).map(e => {
+      const by = new Map();
+      for (const x of expensesFor(e.id, y, m)) {
+        const k = merchantOf(x, e);
+        if (!by.has(k)) by.set(k, { k, name: k === MISC ? "Misc." : x.title, cents: 0, keys: new Set([k]) });
+        by.get(k).cents += x.cents;
+      }
+      // Refunds net against their merchant; whatever is left above zero is drawn.
+      const groups = [...by.values()];
+      return { e, merchants: groups.filter(g => g.cents > 0), net: groups.reduce((a, g) => a + g.cents, 0) };
+    });
+    // Merchants under 1.5% of the month's spending are too small to label: two
+    // or more of them in an envelope are folded into its Misc.
+    const monthTotal = all.reduce((a, s) => a + s.merchants.reduce((b, g) => b + g.cents, 0), 0);
+    for (const s of all) {
+      const tiny = s.merchants.filter(g => g.k !== MISC && g.cents < monthTotal * 0.015);
+      const misc = s.merchants.find(g => g.k === MISC);
+      if (tiny.length >= 2 || (tiny.length && misc)) {
+        const into = misc || { k: MISC, name: "Misc.", cents: 0, keys: new Set([MISC]) };
+        for (const g of tiny) { into.cents += g.cents; g.keys.forEach(k => into.keys.add(k)); }
+        s.merchants = s.merchants.filter(g => !tiny.includes(g) && g !== misc).concat(into);
+      }
+      s.merchants.sort((a, b) => b.cents - a.cents);
+      s.cents = s.merchants.reduce((a, g) => a + g.cents, 0);
+    }
+    const series = all.filter(s => !state.hidden.has(s.e.id) && s.cents > 0).sort((a, b) => b.cents - a.cents);
+    const total = series.reduce((a, s) => a + s.cents, 0);
+    const sel = state.areaSel;
+    let cells = "";
+    treemap(series.map(s => s.cents), 0, 0, W, H).forEach((r, i) => {
+      const s = series[i], G = 1.5, g2 = 0.75;
+      treemap(s.merchants.map(g => g.cents), r.x + G, r.y + G, Math.max(0, r.w - 2 * G), Math.max(0, r.h - 2 * G)).forEach((c, j) => {
+        const g = s.merchants[j], id = `${s.e.id}|${g.k}`;
+        const w = Math.max(0, c.w - 2 * g2), h = Math.max(0, c.h - 2 * g2), label = w >= 46 && h >= 26, amt = label && h >= 42;
+        cells += `<button class="tm-cell${sel && sel !== id ? " dim" : ""}${sel === id ? " sel" : ""}" data-act="area" data-id="${esc(id)}"
+          style="left:${(c.x + g2).toFixed(1)}px;top:${(c.y + g2).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;background:${col(s.e)};opacity:${(1 - Math.min(j, 4) * 0.12).toFixed(2)}"
+          aria-label="${esc(g.name)} ${fmt(g.cents)}">${label ? `<span>${esc(g.name)}</span>${amt ? `<small>${fmt(g.cents, true)}</small>` : ""}` : ""}</button>`;
+      });
+    });
+    box.innerHTML = total ? `<div class="tm" style="height:${H}px">${cells}</div>`
+      : `<div class="empty" style="padding:28px 20px">No spending in ${MONTHS[m]}.</div>`;
+
+    const readout = $("#readout"), chips = $("#chips"), dl = $("#daylist");
+    const [envId, key] = sel ? sel.split("|") : [];
+    const pick = sel && series.find(s => s.e.id === envId), g = pick && pick.merchants.find(x => x.k === key);
+    if (!g) state.areaSel = null;
+    readout.innerHTML = g ? `${esc(g.name)} · <b>${fmt(g.cents)}</b>` : `${MONTHS[m]} · <b>${fmt(total)}</b>`;
+    chips.innerHTML = all.map(s => legendRow(s.e, s.net)).join("");
+    if (dl) {
+      const exps = !g ? [] : expensesFor(envId, y, m).filter(x => g.keys.has(merchantOf(x, pick.e))).sort((a, b) => b.ts - a.ts);
+      dl.innerHTML = !g ? "" : `<div class="section-title">${dot(pick.e)}${esc(g.name)}</div><div class="group">${exps.map(x => expRow(x, false)).join("")}</div>`;
+    }
+  }
+
   // ---------------------------------------------------------- bank (Plaid)
   // The page never talks to Plaid directly: it asks the Scriptable side,
   // which holds the keys in the Keychain, and merges what comes back.
   const bank = data.bank;
-  const bankState = { configured: false, env: "sandbox", syncing: false, ready: false, pending: null };
+  // Trash keeps deleted charges for 30 days.
+  const TRASH_DAYS = 30;
+  {
+    const keep = bank.trash.filter(r => (r.trashedAt || 0) > Date.now() - TRASH_DAYS * 864e5);
+    if (keep.length !== bank.trash.length) { bank.trash = keep; save(); }
+  }
+  const bankState = { configured: false, syncing: false, ready: false, pending: null };
   const merchantKey = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
   const monthStart = () => { const { y, m } = nowYM(); return `${y}-${pad(m + 1)}-01`; };
   const dateTs = s => { const [Y, M, D] = s.split("-").map(Number); return new Date(Y, M - 1, D, 12).getTime(); };
@@ -871,7 +1064,7 @@ function app(DATA, CUR) {
 
   // Fold one item's sync result into the app's data. Returns counts.
   function mergeSync(it, res) {
-    const n = { inbox: 0, auto: 0, removed: 0, skipped: 0 };
+    const n = { inbox: 0, auto: 0, trashed: 0, removed: 0, skipped: 0 };
     for (const a of res.accounts || []) it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };
     const upsert = (t, modified) => {
       if (t.date < it.since) { n.skipped++; return; }
@@ -885,9 +1078,18 @@ function app(DATA, CUR) {
         }
         const k = bank.inbox.findIndex(x => x.id === t.pending_id);
         if (k >= 0) bank.inbox.splice(k, 1);
-        if (bank.ignored.includes(t.pending_id)) { bank.ignored.push(t.id); return; }
+        if (bank.ignored.includes(t.pending_id)) {
+          bank.ignored.push(t.id);
+          const tr = bank.trash.find(x => x.id === t.pending_id);
+          if (tr) Object.assign(tr, { id: t.id, cents: t.cents, date: t.date, pending: t.pending });
+          return;
+        }
       }
-      if (bank.ignored.includes(t.id)) return;
+      if (bank.ignored.includes(t.id)) {
+        const tr = bank.trash.find(x => x.id === t.id);
+        if (tr) Object.assign(tr, { merchant: t.merchant, cents: t.cents, date: t.date, pending: t.pending });
+        return;
+      }
       const ex = data.expenses.find(x => x.plaidId === t.id);
       if (ex) {
         if (modified && ex.cents === ex.plaidCents) ex.cents = t.cents;
@@ -897,7 +1099,8 @@ function app(DATA, CUR) {
       const k = bank.inbox.findIndex(x => x.id === t.id);
       if (k >= 0) { bank.inbox[k] = row; return; }
       const ruled = bank.rules[merchantKey(t.merchant)], env = ruled && envById(ruled);
-      if (env && !env.deleted) { addFromBank(row, env.id); n.auto++; }
+      if (ruled === "trash") { bank.ignored.push(t.id); bank.trash.push({ ...row, trashedAt: Date.now() }); n.trashed++; }
+      else if (env && !env.deleted) { addFromBank(row, env.id); n.auto++; }
       else { bank.inbox.push(row); n.inbox++; }
     };
     (res.added || []).forEach(t => upsert(t, false));
@@ -905,6 +1108,7 @@ function app(DATA, CUR) {
     for (const id of res.removed || []) {
       const k = bank.inbox.findIndex(x => x.id === id);
       if (k >= 0) bank.inbox.splice(k, 1);
+      bank.trash = bank.trash.filter(x => x.id !== id);
       const before = data.expenses.length;
       data.expenses = data.expenses.filter(x => x.plaidId !== id);
       n.removed += before - data.expenses.length;
@@ -920,24 +1124,25 @@ function app(DATA, CUR) {
 
   async function syncBank(manual) {
     if (!bankState.configured || bankState.syncing) return;
-    const items = bank.items.filter(i => !i.error || !needsLogin(i.error.error_code) || manual);
+    const items = bank.items.filter(i => !i.disabled && (!i.error || !needsLogin(i.error.error_code) || manual));
     if (!items.length) { if (manual) toast("Nothing to sync"); return; }
     bankState.syncing = true; if (state.tab === "inbox") render();
     try {
       const results = await plaid("sync", { items: items.map(i => ({ item_id: i.item_id, cursor: i.cursor })) });
-      const total = { inbox: 0, auto: 0, removed: 0 };
+      const total = { inbox: 0, auto: 0, trashed: 0, removed: 0 };
       let notReady = false;
       for (const r of results) {
         const it = bankItem(r.item_id); if (!it) continue;
         if (r.error) { it.error = r.error; continue; }
         const c = mergeSync(it, r);
-        total.inbox += c.inbox; total.auto += c.auto; total.removed += c.removed;
+        total.inbox += c.inbox; total.auto += c.auto; total.trashed += c.trashed; total.removed += c.removed;
         if (!r.next_cursor && !r.added.length) notReady = true;
       }
       save();
       const parts = [];
       if (total.inbox) parts.push(`${total.inbox} new to sort`);
       if (total.auto) parts.push(`${total.auto} sorted automatically`);
+      if (total.trashed) parts.push(`${total.trashed} sent to Trash`);
       if (total.removed) parts.push(`${total.removed} cancelled charge${total.removed > 1 ? "s" : ""} removed`);
       if (parts.length) toast(parts.join(" · "));
       else if (manual) toast(notReady ? "Plaid is still fetching — try again in a minute" : "Up to date");
@@ -978,60 +1183,117 @@ function app(DATA, CUR) {
   }
 
   function inboxHTML() {
-    const head = `<header class="nav"><span></span>
-        <button class="icon" data-act="banksettings" aria-label="Bank settings">${I.gear}</button></header>
+    const head = `<header class="nav"><span></span>${gearBtn()}</header>
       <h1 class="large">Inbox</h1>`;
     if (!bankState.ready) return head + `<div class="empty">Loading…</div>`;
     if (!bankState.configured) return head + `<div class="empty">${I.bank}<b>Import from your bank</b>
       Connect your card through Plaid and new charges will show up here to sort into envelopes.<br>
-      <button class="pill" data-act="banksettings">Set Up Plaid</button></div>`;
-    const sandbox = bankState.env === "sandbox" ? `<div class="subtitle">Sandbox (test data)</div>` : "";
-    const pending = bankState.pending ? `<div class="banner">
-        <div><b>Finished signing in?</b>Plaid didn't report back yet.</div>
-        <button class="pill small" data-act="bankfinish">Check Again</button></div>` : "";
+      <button class="pill" data-act="plaidkeys">Set Up Plaid</button></div>`;
+    const pending = pendingBanner();
     // Nothing connected yet: one prompt, no sub-tabs.
-    if (!bank.items.length) return head + sandbox + pending + `<div class="empty">${I.bank}<b>Connect your card</b>
+    if (!bank.items.length && !bank.trash.length) return head + pending + `<div class="empty">${I.bank}<b>Connect your card</b>
       <button class="pill" data-act="bankconnect">Connect a Card</button></div>`;
-    const n = bank.inbox.length, banks = state.inboxView === "banks";
-    const seg = `<div class="seg" style="margin:0 0 14px">
-        <button data-act="inboxview" data-id="sort" class="${banks ? "" : "on"}">To Sort${n ? ` (${n})` : ""}</button>
-        <button data-act="inboxview" data-id="banks" class="${banks ? "on" : ""}">Banks</button></div>`;
-    return head + sandbox + seg + pending + (banks ? banksHTML() : sortListHTML());
+    const n = bank.inbox.length, trash = state.inboxView === "trash";
+    const seg = `<div class="seg inbox-seg" style="margin:0 0 14px">
+        <button data-act="inboxview" data-id="sort" class="${trash ? "" : "on"}">To Sort${n ? ` (${n})` : ""}</button>
+        <button data-act="inboxview" data-id="trash" class="${trash ? "on" : ""}" aria-label="Trash">${I.trash}</button></div>`;
+    return head + seg + pending + (trash ? trashListHTML() : sortListHTML());
+  }
+  const pendingBanner = () => bankState.pending ? `<div class="banner">
+      <div><b>Finished signing in?</b>Plaid didn't report back yet.</div>
+      <button class="pill small" data-act="bankfinish">Check Again</button></div>` : "";
+
+  // Charges grouped under month headings, newest first.
+  function byMonth(rows, rowHTML) {
+    const groups = [];
+    for (const r of rows.slice().sort((a, b) => b.date.localeCompare(a.date))) {
+      const k = r.date.slice(0, 7);
+      if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, rows: [] });
+      groups[groups.length - 1].rows.push(r);
+    }
+    return groups.map((g, i) => {
+      const [Y, M] = g.k.split("-").map(Number);
+      return `<div class="section-title"${i ? "" : ' style="margin-top:4px"'}>${MONTHS[M - 1]} ${Y}</div><div class="group">${g.rows.map(rowHTML).join("")}</div>`;
+    }).join("");
+  }
+  // One imported charge (To Sort and Trash).
+  function chargeRow(r, kind) {
+    const [, M, D] = r.date.split("-").map(Number);
+    const meta = [`${MONTHS[M - 1].slice(0, 3)} ${D}`, r.pending ? "Pending" : "", esc(acctLabel(bankItem(r.item_id), r.account_id))].filter(Boolean).join(" · ");
+    const back = kind === "trash" ? `<button class="swipe-del restore" data-act="restore" data-id="${esc(r.id)}" aria-label="Restore"><span class="sd">${I.undo}</span></button>`
+      : `<button class="swipe-del" data-act="inboxdel" data-id="${esc(r.id)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>`;
+    return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}">${back}
+      <div class="swipe-body" data-act="${kind === "trash" ? "trashitem" : "sort"}" data-id="${esc(r.id)}">
+        <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div><div class="meta">${meta}</div></div>
+        <div class="amt ${r.cents < 0 ? "green" : ""}">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
+        <span class="disclosure">${I.disc}</span></div></div>`;
   }
 
-  // "Banks" sub-tab: every connection, its accounts and status.
+  // Trash: deleted charges for 30 days. Swipe left to restore; tap for more.
+  function trashListHTML() {
+    if (!bank.trash.length) return `<div class="empty" style="padding:28px 20px">${I.trash}<b>Trash is empty</b></div>`;
+    return byMonth(bank.trash, r => chargeRow(r, "trash"));
+  }
+
+  // "Banks" sub-tab: every connection with its accounts under it. Tap either
+  // for the bank's page.
+  const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
+  function bankStatus(it) {
+    if (it.disabled) return { text: "Not importing", bad: false };
+    if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
+    return { text: `Synced ${ago(it.lastSync)}`, bad: false };
+  }
   function banksHTML() {
-    return `<div class="group">${bank.items.map(it => {
-        const bad = it.error && needsLogin(it.error.error_code);
-        const accts = Object.values(it.accounts).map(a => esc(a.name + (a.mask ? " ••" + a.mask : ""))).join(", ");
-        return `<div class="conn"><span class="bank-ico">${I.bank}</span>
-          <div class="main"><div class="name">${esc(it.name)}</div>
-          ${accts ? `<div class="meta">${accts}</div>` : ""}
-          <div class="meta ${it.error ? "neg" : ""}">${it.error ? esc(bad ? "Needs you to sign in again" : it.error.error_message || "Sync failed") : `Synced ${ago(it.lastSync)}`}</div>
-          <div class="conn-acts">
-            ${bad ? `<button class="link bold" data-act="bankreconnect" data-id="${it.item_id}">Reconnect</button>` : ""}
-            <button class="link" style="color:var(--red)" data-act="bankunlink" data-id="${it.item_id}">Disconnect</button>
-          </div></div></div>`;
-      }).join("")}</div>
-      <button class="danger-btn" data-act="bankconnect" style="color:var(--blue);margin-top:14px">Connect Another</button>`;
+    return bank.items.map(it => {
+      const st = bankStatus(it);
+      return `<div class="group bank-card${it.disabled ? " paused" : ""}">
+        <button class="conn" data-act="bank" data-id="${it.item_id}"><span class="bank-ico">${I.bank}</span>
+          <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
+          <span class="disclosure">${I.disc}</span></button>
+        ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(a.name)}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
+          <span class="disclosure">${I.disc}</span></button>`).join("")}
+      </div>`;
+    }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
+  }
+
+  // One bank: its accounts, importing on/off, reconnect and disconnect.
+  function bankSheet(id) {
+    const it = bankItem(id); if (!it) return;
+    const st = bankStatus(it), bad = !it.disabled && it.error && needsLogin(it.error.error_code);
+    const [, sm, sd] = (it.since || "").split("-").map(Number);
+    const waiting = acc => bank.inbox.filter(x => x.item_id === id && x.account_id === acc).length;
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">${esc(it.name)}</div><button class="link bold" id="done">Done</button></div>
+      <div class="group"><div class="conn"><span class="bank-ico">${I.bank}</span><div class="main">
+        <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
+        ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
+      <div class="form-title">Accounts</div>
+      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
+        <div class="acct-name">${esc(a.name)}</div>
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
+        || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
+      <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
+      ${bad ? `<button class="add-btn" id="reconnect">Reconnect</button>` : ""}
+      <button class="danger-btn" id="unlink" style="margin-top:14px">Disconnect</button>`);
+    $("#done", sheet).onclick = close;
+    $("#on", sheet).onchange = e => {
+      if (e.target.checked) delete it.disabled; else it.disabled = true;
+      save(); render();
+      if (!it.disabled) syncBank(false);
+    };
+    if (bad) $("#reconnect", sheet).onclick = () => { close(); connectBank(id); };
+    $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
   }
 
   // "To Sort" sub-tab: imported charges waiting for an envelope.
   function sortListHTML() {
-    const broken = bank.items.filter(it => it.error && needsLogin(it.error.error_code));
+    const broken = bank.items.filter(it => !it.disabled && it.error && needsLogin(it.error.error_code));
     const warn = broken.length ? `<div class="banner">
         <div><b>${esc(broken[0].name)}</b>${broken.length > 1 ? `and ${broken.length - 1} more need` : "Needs"} you to sign in again.</div>
         <button class="pill small" data-act="bankreconnect" data-id="${broken[0].item_id}">Reconnect</button></div>` : "";
-    const rows = bank.inbox.slice().sort((a, b) => b.date.localeCompare(a.date));
-    if (!rows.length) return warn + `<div class="empty" style="padding:28px 20px">${I.check}<b>All caught up</b></div>`;
-    return warn + `<div class="group">${rows.map(r => {
-        const [Y, M, D] = r.date.split("-").map(Number);
-        const meta = [`${MONTHS[M - 1].slice(0, 3)} ${D}`, r.pending ? "Pending" : "", esc(acctLabel(bankItem(r.item_id), r.account_id))].filter(Boolean).join(" · ");
-        return `<div class="swipe"><div class="swipe-body" data-act="sort" data-id="${r.id}">
-          <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div><div class="meta">${meta}</div></div>
-          <div class="amt ${r.cents < 0 ? "green" : ""}">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
-          <span class="disclosure">${I.disc}</span></div></div>`;
-      }).join("")}</div>`;
+    if (!bank.inbox.length) return warn + `<div class="empty" style="padding:28px 20px">${I.check}<b>All caught up</b></div>`;
+    return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"));
   }
 
   function confirmUnlink(id) {
@@ -1065,13 +1327,15 @@ function app(DATA, CUR) {
     const hide = () => { ind.style.transition = "transform .25s, opacity .25s"; show(0); view.style.transition = "transform .25s"; view.style.transform = ""; };
     window.__ptrDone = hide;
     document.addEventListener("touchstart", e => {
-      if (!can() || scrollY > 0 || e.target.closest(".layer")) return;
-      p = { y: e.touches[0].clientY, d: 0 };
+      if (!can() || scrollY > 0 || e.target.closest(".layer:not(.closing)")) return;
+      p = { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, dir: null };
       ind.style.transition = "none"; view.style.transition = "none";
     }, { passive: true });
     document.addEventListener("touchmove", e => {
       if (!p) return;
-      const d = e.touches[0].clientY - p.y;
+      const d = e.touches[0].clientY - p.y, dx = e.touches[0].clientX - p.x;
+      if (!p.dir && (Math.abs(dx) > 8 || Math.abs(d) > 8)) p.dir = Math.abs(dx) > Math.abs(d) ? "h" : "v";
+      if (p.dir === "h") { p = null; hide(); return; }
       if (d <= 0) { p.d = 0; show(0); view.style.transform = ""; return; }
       p.d = d;
       if (e.cancelable) e.preventDefault();
@@ -1107,7 +1371,7 @@ function app(DATA, CUR) {
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
         : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
       <label class="toggle"><span>Always put “${esc(r.merchant)}” here</span><input type="checkbox" id="remember" checked><i></i></label>
-      <button class="danger-btn" id="ignore" style="margin-top:14px">Ignore This Charge</button>`);
+      <button class="danger-btn" id="ignore" style="margin-top:14px">Move to Trash</button>`);
     $("#cancel", sheet).onclick = close;
     $("#remember", sheet).onchange = e => { remember = e.target.checked; };
     sheet.addEventListener("click", e => {
@@ -1125,62 +1389,210 @@ function app(DATA, CUR) {
       save(); close(); render();
       toast(`${r.merchant} → ${env.name}${extra ? ` (+${extra} more)` : ""}`);
     });
-    $("#ignore", sheet).onclick = () => {
-      bank.ignored.push(id);
-      bank.inbox = bank.inbox.filter(x => x.id !== id);
-      save(); close(); render(); toast("Ignored");
-    };
+    $("#ignore", sheet).onclick = () => { trashCharge(id); save(); close(); render(); toast("Moved to Trash"); };
   }
 
-  // Keys, environment, connections and remembered merchants.
-  function bankSettingsSheet() {
-    let env = bankState.env;
-    const ruleRows = Object.entries(bank.rules).filter(([, id]) => envById(id));
-    const { sheet, close } = openSheet(`
-      <div class="sheet-head"><button class="link" id="cancel">Close</button>
-        <div class="sheet-title">Bank Settings</div><button class="link bold" id="savekeys">Save</button></div>
-      <div class="seg" id="envseg"><button data-envseg="sandbox" class="${env === "sandbox" ? "on" : ""}">Sandbox</button><button data-envseg="production" class="${env === "production" ? "on" : ""}">Production</button></div>
-      <div class="form">
-        <label><span>Client ID</span><input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${bankState.configured ? "Saved" : "From Plaid dashboard"}"></label>
-        <label><span>Secret</span><input id="sec" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${bankState.configured ? "Saved" : "Matches the mode above"}"></label>
+  // ---------------------------------------------------------- settings
+  function settingsSheet() {
+    const nRules = () => Object.keys(bank.rules).length || "";
+    const { sheet, close, live } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
+      <div class="form-title" style="margin-top:6px">Bars show</div>
+      <div class="seg" style="margin:0"><button data-bars="left" class="${barsSpent() ? "" : "on"}">Money Left</button><button data-bars="spent" class="${barsSpent() ? "on" : ""}">Money Spent</button></div>
+      <div class="form-title">Bank</div>
+      <div class="group">
+        <button class="set-row" id="banks"><span>Banks</span><span class="val" id="nbanks">${bank.items.length || ""}</span>${I.disc}</button>
+        <button class="set-row" id="keys"><span>Plaid Keys</span><span class="val" id="keysval">${bankState.configured ? "Saved" : "Not set"}</span>${I.disc}</button>
+        <button class="set-row" id="rules"><span>Remembered Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
       </div>
-      ${bankState.configured ? `
-        <div class="form-title">Remembered merchants</div>
-        ${ruleRows.length ? `<div class="group">${ruleRows.map(([k, id]) => `<div class="conn"><div class="main"><div class="name" style="font-weight:400">${esc(bank.ruleNames[k] || k)}</div>
-          <div class="meta">${dot(envById(id))}${esc(envById(id).name)}</div></div>
-          <button class="link" data-forget="${esc(k)}">Forget</button></div>`).join("")}</div>`
-        : `<div class="group"><div class="conn"><div class="meta">None yet</div></div></div>`}
-        <button class="danger-btn" id="clearkeys" style="margin-top:16px">Remove Plaid Keys</button>` : ""}`);
-    $("#cancel", sheet).onclick = close;
-    sheet.addEventListener("click", async e => {
-      const sg = e.target.closest("[data-envseg]");
-      if (sg) { env = sg.dataset.envseg; sheet.querySelectorAll("[data-envseg]").forEach(b => b.classList.toggle("on", b === sg)); return; }
-      const f = e.target.closest("[data-forget]");
-      if (f) { delete bank.rules[f.dataset.forget]; delete bank.ruleNames[f.dataset.forget]; save(); f.closest(".conn").remove(); toast("Forgotten"); return; }
+      <div class="version">Gudget v${esc(VER)}</div>`);
+    const refresh = () => {
+      $("#nbanks", sheet).textContent = bank.items.length || "";
+      $("#keysval", sheet).textContent = bankState.configured ? "Saved" : "Not set";
+      $("#nrules", sheet).textContent = nRules();
+    };
+    live(refresh);
+    $("#done", sheet).onclick = close;
+    $("#banks", sheet).onclick = () => banksSheet();
+    $("#keys", sheet).onclick = () => plaidKeysSheet(refresh);
+    $("#rules", sheet).onclick = () => merchantsSheet(refresh);
+    sheet.addEventListener("click", e => {
+      const b = e.target.closest("[data-bars]"); if (!b) return;
+      if (b.dataset.bars === "spent") data.settings.bars = "spent"; else delete data.settings.bars;
+      sheet.querySelectorAll("[data-bars]").forEach(x => x.classList.toggle("on", x === b));
+      save(); render();
     });
-    if ($("#clearkeys", sheet)) $("#clearkeys", sheet).onclick = async () => {
+  }
+
+  // Settings → Banks: every connection with its accounts. Tap one for its page.
+  function banksSheet() {
+    const body = () => {
+      if (!bankState.configured) return `<div class="empty">${I.bank}<b>No banks connected</b>Add your Plaid keys first.<br>
+        <button class="pill" data-act="plaidkeys">Set Up Plaid</button></div>`;
+      if (!bank.items.length) return pendingBanner() + `<div class="empty">${I.bank}<b>No banks connected</b>
+        <button class="pill" data-act="bankconnect">Connect a Card</button></div>`;
+      return pendingBanner() + banksHTML();
+    };
+    const { sheet, close, live } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">Banks</div><button class="link bold" id="done">Done</button></div>
+      <div id="banksBody">${body()}</div>`);
+    sheet.classList.add("full");
+    live(() => { $("#banksBody", sheet).innerHTML = body(); });
+    $("#done", sheet).onclick = close;
+    sheet.addEventListener("click", e => {
+      const el = e.target.closest("[data-act]");
+      if (el && ["bank", "bankconnect", "bankfinish", "plaidkeys"].includes(el.dataset.act)) actions[el.dataset.act](el.dataset.id, el);
+    });
+  }
+
+  // Plaid client ID and secret (Production), checked with Plaid before saving.
+  function plaidKeysSheet(onChange) {
+    const was = bankState.configured;
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
+        <div class="sheet-title">Plaid Keys</div><button class="link bold" id="savekeys">Save</button></div>
+      <div class="form">
+        <label><span>Client ID</span><input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${was ? "Saved" : "From Plaid dashboard"}"></label>
+        <label><span>Secret</span><input id="sec" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${was ? "Saved" : "Production secret"}"></label>
+      </div>
+      ${was ? `<button class="danger-btn" id="clearkeys" style="margin-top:16px">Remove Plaid Keys</button>` : ""}`);
+    $("#cancel", sheet).onclick = close;
+    if (was) $("#clearkeys", sheet).onclick = async () => {
       await plaid("clearKeys", {});
       bankState.configured = false; bank.items = []; save(); close(); render(); toast("Keys removed");
+      if (onChange) onChange();
     };
     const saveBtn = $("#savekeys", sheet);
     saveBtn.onclick = async () => {
       const cid = $("#cid", sheet).value.trim(), sec = $("#sec", sheet).value.trim();
-      if (!cid && !sec && env === bankState.env && bankState.configured) { close(); return; }
+      if (!cid && !sec && was) { close(); return; }
       saveBtn.disabled = true; saveBtn.textContent = "Checking…";
       try {
-        const r = await plaid("saveKeys", { client_id: cid, secret: sec, env });
-        bankState.configured = true; bankState.env = r.env;
+        const r = await plaid("saveKeys", { client_id: cid, secret: sec });
+        bankState.configured = true;
         if (r.reset) { bank.items = []; bank.inbox = []; }
-        save(); close(); state.tab = "inbox"; render();
-        toast(`Plaid ${r.env === "sandbox" ? "Sandbox" : "Production"} keys saved`);
+        save(); close();
+        if (!was) state.tab = "inbox";
+        render(); toast("Plaid keys saved");
+        if (onChange) onChange();
       } catch (err) { toast(plaidMsg(err)); saveBtn.disabled = false; saveBtn.textContent = "Save"; }
     };
+  }
+
+  // Remembered merchants: charges from these skip the Inbox and go straight
+  // into their envelope. Search, tap to edit, swipe left to delete.
+  const ruleName = k => bank.ruleNames[k] || k;
+  const ruleDest = k => bank.rules[k] === "trash" ? "trash" : envById(bank.rules[k]);
+  // Envelope order, then Trash, then merchants whose envelope is gone.
+  const ruleOrder = k => {
+    if (bank.rules[k] === "trash") return 1e6;
+    const i = active().findIndex(e => e.id === bank.rules[k]);
+    return i < 0 ? 2e6 : i;
+  };
+  function ruleFields(k) {
+    const env = envById(bank.rules[k]);
+    const words = [ruleName(k), bank.rules[k] === "trash" ? "trash" : env ? env.name : ""].join(" ").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9&]+/).filter(Boolean);
+    return { words, months: [], day: "", dates: [], amt: "", whole: "" };
+  }
+  let rulesChanged = null;
+  function forgetRule(k) {
+    delete bank.rules[k]; delete bank.ruleNames[k];
+    save();
+    const el = document.querySelector(`.swipe[data-kind="rule"][data-id="${CSS.escape(k)}"]`);
+    removeRow(el, () => { if (rulesChanged) rulesChanged(); });
+  }
+  function merchantsSheet(onChange) {
+    let q = "";
+    const listHTML = () => {
+      const all = Object.keys(bank.rules);
+      if (!all.length) return `<div class="empty" style="padding:28px 20px"><b>No remembered merchants</b></div>`;
+      const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const keys = all.filter(k => !toks.length || toks.every(t => tokenMatch(t, ruleFields(k), false)))
+        .sort((a, b) => ruleOrder(a) - ruleOrder(b) || ruleName(a).localeCompare(ruleName(b)));
+      if (!keys.length) return `<div class="empty" style="padding:28px 20px"><b>No matches</b></div>`;
+      return `<div class="group">${keys.map(k => {
+        const dest = ruleDest(k), ok = dest === "trash" || (dest && !dest.deleted);
+        const where = dest === "trash" ? `<i class="trash-ico">${I.trash}</i>Trash` : ok ? dot(dest) + esc(dest.name) : "No envelope";
+        return `<div class="swipe" data-id="${esc(k)}" data-kind="rule">
+          <button class="swipe-del" data-forget="${esc(k)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
+          <div class="swipe-body" data-rule="${esc(k)}" data-act=""><div class="main"><div class="name" style="font-weight:400">${esc(ruleName(k))}</div>
+          <div class="meta ${ok ? "" : "neg"}">${where}</div></div>
+          <span class="disclosure">${I.disc}</span></div></div>`;
+      }).join("")}</div>`;
+    };
+    const { sheet, close, live } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title">Merchants</div><button class="link bold" id="done">Done</button></div>
+      <div class="search">${I.search}
+        <input id="mq" type="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+        <button class="clear" id="mqclear" aria-label="Clear search" hidden>${I.xcircle}</button></div>
+      <div id="ruleList">${listHTML()}</div>
+      <button class="add-btn" id="addrule">Add Merchant</button>`);
+    sheet.classList.add("full");
+    const refresh = () => { $("#ruleList", sheet).innerHTML = listHTML(); if (onChange) onChange(); };
+    rulesChanged = refresh;
+    live(() => { $("#ruleList", sheet).innerHTML = listHTML(); });
+    const mq = $("#mq", sheet), clear = $("#mqclear", sheet);
+    mq.addEventListener("input", () => { q = mq.value; clear.hidden = !q; $("#ruleList", sheet).innerHTML = listHTML(); });
+    mq.addEventListener("keydown", e => { if (e.key === "Enter") mq.blur(); });
+    clear.onclick = () => { q = ""; mq.value = ""; clear.hidden = true; $("#ruleList", sheet).innerHTML = listHTML(); };
+    $("#done", sheet).onclick = () => { rulesChanged = null; close(); };
+    $("#addrule", sheet).onclick = () => ruleSheet(null, refresh);
+    sheet.addEventListener("click", e => {
+      if (openSwipe && sheet.contains(openSwipe) && !e.target.closest(".swipe-del")) { closeSwipe(openSwipe); return; }
+      const del = e.target.closest("[data-forget]");
+      if (del) { forgetRule(del.dataset.forget); return; }
+      const row = e.target.closest("[data-rule]");
+      if (row) ruleSheet(row.dataset.rule, refresh);
+    });
+  }
+
+  // Add or edit one remembered merchant.
+  function ruleSheet(k, onSaved) {
+    const editing = k != null && k in bank.rules;
+    let envId = editing ? bank.rules[k] : null;
+    const envs = active();
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
+        <div class="sheet-title">${editing ? "Edit Merchant" : "New Merchant"}</div>
+        <button class="link bold" id="ok" disabled>${editing ? "Save" : "Add"}</button></div>
+      <div class="form"><label><span>Merchant</span><input id="mn" value="${editing ? esc(ruleName(k)) : ""}" placeholder="Trader Joe's" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false"></label></div>
+      <div class="form-title">Put it in</div>
+      ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}" class="${e.id === envId ? "on" : ""}">${dot(e)}<span>${esc(e.name)}</span><i class="tick">${I.tick}</i></button>`).join("")}</div>`
+        : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
+      <div class="group pickenv" style="margin-top:10px"><button data-env="trash" class="${envId === "trash" ? "on" : ""}"><i class="trash-ico">${I.trash}</i><span>Trash</span><i class="tick">${I.tick}</i></button></div>
+      ${editing ? `<button class="danger-btn" id="forget" style="margin-top:14px">Delete Merchant</button>` : ""}`);
+    const mn = $("#mn", sheet), ok = $("#ok", sheet);
+    const valid = () => mn.value.trim() && (envId === "trash" || (envId && envById(envId) && !envById(envId).deleted));
+    const check = () => { ok.disabled = !valid(); };
+    check();
+    mn.addEventListener("input", check);
+    if (!editing) mn.focus();
+    $("#cancel", sheet).onclick = close;
+    sheet.addEventListener("click", e => {
+      const b = e.target.closest("[data-env]"); if (!b) return;
+      envId = b.dataset.env;
+      sheet.querySelectorAll("[data-env]").forEach(x => x.classList.toggle("on", x === b));
+      check();
+    });
+    ok.onclick = () => {
+      if (!valid()) return;
+      const name = mn.value.trim(), nk = merchantKey(name), toTrash = envId === "trash";
+      if (editing && nk !== k) { delete bank.rules[k]; delete bank.ruleNames[k]; }
+      bank.rules[nk] = envId; bank.ruleNames[nk] = name;
+      // Charges from this merchant already waiting in the Inbox go now.
+      const waiting = bank.inbox.filter(x => merchantKey(x.merchant) === nk);
+      waiting.forEach(o => toTrash ? trashCharge(o.id) : addFromBank(o, envId));
+      bank.inbox = bank.inbox.filter(x => merchantKey(x.merchant) !== nk);
+      save(); close(); render(); if (onSaved) onSaved();
+      toast(`${name} → ${toTrash ? "Trash" : envById(envId).name}${waiting.length ? ` (${waiting.length} ${toTrash ? "moved" : "sorted"})` : ""}`);
+    };
+    if (editing) $("#forget", sheet).onclick = () => { close(); forgetRule(k); };
   }
 
   async function initBank() {
     try {
       const s = await plaid("status", {});
-      bankState.configured = s.configured; bankState.env = s.env;
+      bankState.configured = s.configured;
       // Items whose token isn't on this phone (e.g. data synced from another device).
       for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
     } catch (e) {}
@@ -1205,24 +1617,29 @@ function app(DATA, CUR) {
     add: () => envelopeSheet(null),
     env: id => state.edit ? envelopeSheet(id) : expenseSheet(id),
     del: id => confirmDelete(id),
-    prev: () => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = null; render(); },
-    next: () => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = null; render(); },
-    hview: id => { state.histView = id; state.calDay = null; render(); },
+    prev: () => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; render(); },
+    next: () => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; render(); },
+    hview: id => { state.histView = id; state.calDay = state.areaSel = null; render(); },
+    area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
     calday: id => { const d = Number(id); state.calDay = state.calDay === d ? null : d; mountCalendar(); },
     expdel: id => deleteExpense(id),
-    banksettings: () => bankSettingsSheet(),
+    settings: () => settingsSheet(),
+    plaidkeys: () => plaidKeysSheet(),
+    bank: id => bankSheet(id),
+    inboxdel: id => ignoreCharge(id),
+    restore: id => restoreCharge(id),
+    trashitem: id => trashSheet(id),
     bankconnect: () => connectBank(),
     bankreconnect: id => connectBank(id),
     bankfinish: () => finishPending(),
     inboxview: id => { state.inboxView = id; render(); },
-    bankunlink: id => confirmUnlink(id),
     sort: id => sortSheet(id),
     expedit: id => { const x = data.expenses.find(e => e.id === id); if (x) expenseSheet(x.env, x); },
     qclear: () => { state.archQuery = ""; const q = $("#q"); if (q) q.value = ""; $(".search .clear").hidden = true; $("#archList").innerHTML = archListHTML(); },
     moveedit: id => { const v = data.moves.find(e => e.id === id); if (v) expenseSheet(v.from, null, v); },
     legend: id => {
       state.hidden.has(id) ? state.hidden.delete(id) : state.hidden.add(id);
-      state.histView === "cal" ? mountCalendar() : mountAllChart();
+      mountHist();
     },
   };
   document.addEventListener("click", e => {
@@ -1336,7 +1753,35 @@ function app(DATA, CUR) {
   // ---------------------------------------------------------- swipe to delete
   let sw = null, openSwipe = null;
   const SW_OPEN = -88;
+  // The icon behind a sliding row follows the slide: it grows into view, the
+  // can's lid lifts (or the arrow turns), and past the point where letting go
+  // deletes (or restores) it pops a little bigger with the lid wide open.
+  function swipeIcon(el, x) {
+    const del = $(".swipe-del", el); if (!del) return;
+    const w = Math.max(0, -x), p = Math.min(1, w / -SW_OPEN), full = w > el.offsetWidth * 0.6;
+    del.style.setProperty("--w", w + "px");
+    const svg = $("svg", del), lid = $(".lid", del), arr = $(".arr", del);
+    svg.style.transform = `scale(${((0.55 + 0.45 * p) * (full ? 1.18 : 1)).toFixed(3)})`;
+    // Hinged at its right end: turning clockwise lifts the free end.
+    if (lid) lid.style.transform = `rotate(${full ? 32 : (12 * p).toFixed(1)}deg)`;
+    if (arr) arr.style.transform = `rotate(${full ? -25 : ((1 - p) * 110).toFixed(1)}deg)`;
+  }
+  // The row's going: the lid snaps shut (or the arrow spins), then it folds away.
+  function removeRow(el, then) {
+    openSwipe = null;
+    if (!el) return then();
+    const del = $(".swipe-del", el), lid = del && $(".lid", del), arr = del && $(".arr", del), svg = del && $("svg", del);
+    if (svg) svg.style.transform = "scale(.9)";
+    if (lid) lid.style.transform = "rotate(0deg)";
+    if (arr) arr.style.transform = "rotate(-360deg)";
+    setTimeout(() => {
+      el.style.height = el.offsetHeight + "px";
+      requestAnimationFrame(() => { el.style.height = "0px"; el.style.opacity = "0"; });
+      setTimeout(then, 260);
+    }, svg && el.classList.contains("swiping") ? 230 : 0);
+  }
   function closeSwipe(el) {
+    swipeIcon(el, 0);
     const b = $(".swipe-body", el); b.style.transform = ""; el.classList.remove("open");
     if (openSwipe === el) openSwipe = null;
     // Hide the Delete button once the row has slid back over it.
@@ -1358,21 +1803,92 @@ function app(DATA, CUR) {
     }
     if (sw.mode !== "h") return;
     e.preventDefault();
-    sw.el.classList.add("swiping");
+    sw.el.classList.add("swiping", "dragging");
     sw.x = Math.min(0, sw.base + dx);
     sw.body.style.transition = "none";
     sw.body.style.transform = `translateX(${sw.x}px)`;
+    swipeIcon(sw.el, sw.x);
   }, { passive: false });
   document.addEventListener("touchend", () => {
     if (!sw) return;
     const s = sw; sw = null;
     if (s.mode !== "h") return;
     s.body.style.transition = "";
+    s.el.classList.remove("dragging");
     suppressUntil = Date.now() + 350;
-    if (s.x < -s.el.offsetWidth * 0.6) { s.body.style.transform = `translateX(${-s.el.offsetWidth}px)`; deleteExpense(s.el.dataset.id); }
-    else if (s.x < SW_OPEN / 2) { s.body.style.transform = `translateX(${SW_OPEN}px)`; s.el.classList.add("open"); openSwipe = s.el; }
+    if (s.x < -s.el.offsetWidth * 0.6) { s.body.style.transform = `translateX(${-s.el.offsetWidth}px)`; swipeIcon(s.el, -s.el.offsetWidth); swipeDelete(s.el); }
+    else if (s.x < SW_OPEN / 2) { s.body.style.transform = `translateX(${SW_OPEN}px)`; swipeIcon(s.el, SW_OPEN); s.el.classList.add("open"); openSwipe = s.el; }
     else closeSwipe(s.el);
   });
+
+  function swipeDelete(el) {
+    const k = el.dataset.kind, id = el.dataset.id;
+    if (k === "inbox") ignoreCharge(id);
+    else if (k === "trash") restoreCharge(id);
+    else if (k === "rule") forgetRule(id);
+    else deleteExpense(id);
+  }
+
+  function collapseRow(kind, id, then) {
+    removeRow(document.querySelector(`.swipe[data-kind="${kind}"][data-id="${CSS.escape(id)}"]`), then);
+  }
+  // A charge deleted from the Inbox goes to the Trash. Its id stays in
+  // `ignored` so later syncs don't bring it back.
+  function trashCharge(id) {
+    const r = bank.inbox.find(x => x.id === id);
+    if (!bank.ignored.includes(id)) bank.ignored.push(id);
+    bank.inbox = bank.inbox.filter(x => x.id !== id);
+    if (r && !bank.trash.some(x => x.id === id)) bank.trash.push({ ...r, trashedAt: Date.now() });
+  }
+  function untrash(id) {
+    const r = bank.trash.find(x => x.id === id); if (!r) return null;
+    bank.trash = bank.trash.filter(x => x.id !== id);
+    bank.ignored = bank.ignored.filter(x => x !== id);
+    const { trashedAt, ...row } = r;
+    return row;
+  }
+  function ignoreCharge(id) { trashCharge(id); save(); collapseRow("inbox", id, render); }
+  function restoreCharge(id) {
+    const row = untrash(id); if (!row) return;
+    bank.inbox.push(row); save(); collapseRow("trash", id, render);
+  }
+
+  // A charge in the Trash: put it in an envelope, restore it, or delete it for good.
+  function trashSheet(id) {
+    const r = bank.trash.find(x => x.id === id); if (!r) return;
+    const [, M, D] = r.date.split("-").map(Number), envs = active(), acct = acctLabel(bankItem(r.item_id), r.account_id);
+    const gone = new Date((r.trashedAt || Date.now()) + TRASH_DAYS * 864e5);
+    const { sheet, close } = openSheet(`
+      <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
+        <div class="sheet-title">${esc(r.merchant)}</div><span></span></div>
+      <div class="amount" style="font-size:44px">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
+      <div class="after">${MONTHS[M - 1]} ${D}${r.pending ? " · Pending" : ""}${acct ? " · " + esc(acct) : ""}</div>
+      <div class="form-title" style="margin-top:4px">Put it in</div>
+      ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`
+        : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
+      <button class="add-btn" id="restore">Restore to Inbox</button>
+      <button class="danger-btn" id="purge" style="margin-top:14px">Delete Permanently</button>
+      <div class="note" style="text-align:center">Deleted for good on ${MONTHS[gone.getMonth()].slice(0, 3)} ${gone.getDate()}</div>`);
+    $("#cancel", sheet).onclick = close;
+    sheet.addEventListener("click", e => {
+      const b = e.target.closest("[data-env]"); if (!b) return;
+      const env = envById(b.dataset.env), row = untrash(id);
+      addFromBank(row, env.id);
+      save(); close(); render(); toast(`${r.merchant} → ${env.name}`);
+    });
+    $("#restore", sheet).onclick = () => { bank.inbox.push(untrash(id)); save(); close(); render(); toast("Restored to Inbox"); };
+    $("#purge", sheet).onclick = () => {
+      close();
+      setTimeout(() => {
+        const a = openSheet(`
+          <div class="as-group"><div class="as-msg"><b>Delete “${esc(r.merchant)}” permanently?</b>This can't be undone.</div>
+          <button class="as-btn danger" id="yes">Delete Permanently</button></div>
+          <button class="as-btn cancel" id="no">Cancel</button>`, "as");
+        $("#no", a.sheet).onclick = a.close;
+        $("#yes", a.sheet).onclick = () => { a.close(); bank.trash = bank.trash.filter(x => x.id !== id); save(); render(); toast("Deleted"); };
+      }, 250);
+    };
+  }
 
   function deleteExpense(id) {
     const el = document.querySelector(`.swipe[data-id="${id}"]`);
@@ -1382,12 +1898,7 @@ function app(DATA, CUR) {
     data.expenses = data.expenses.filter(x => x.id !== id);
     data.moves = data.moves.filter(v => v.id !== id);
     save();
-    openSwipe = null;
-    if (el) {
-      el.style.height = el.offsetHeight + "px";
-      requestAnimationFrame(() => { el.style.height = "0px"; el.style.opacity = "0"; });
-      setTimeout(render, 260);
-    } else render();
+    removeRow(el, render);
   }
 
   // ---------------------------------------------------------- sheets
@@ -1406,9 +1917,12 @@ function app(DATA, CUR) {
       layer.classList.toggle("kb", vv.height < innerHeight * 0.8);
     };
     if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
+    const hooks = [];
     const close = () => {
+      hooks.splice(0).forEach(f => f());
       if (document.activeElement) document.activeElement.blur();
-      layer.classList.remove("open");
+      // While it slides away, touches go to the screen behind it.
+      layer.classList.remove("open"); layer.classList.add("closing");
       if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); }
       setTimeout(() => layer.remove(), 320);
     };
@@ -1430,7 +1944,9 @@ function app(DATA, CUR) {
       sy = null; sheet.style.transition = ""; sheet.style.transform = "";
       if (dy > 110) close();
     });
-    return { sheet, close };
+    // live(fn): fn runs after every render while the sheet is open.
+    const live = fn => { liveSheets.add(fn); hooks.push(() => liveSheets.delete(fn)); };
+    return { sheet, close, live };
   }
 
   function toast(msg) {
@@ -1641,7 +2157,7 @@ const PLAID = {
   itemIds() { try { return JSON.parse(this.get("items") || "[]"); } catch (e) { return []; } },
   setItemIds(ids) { this.put("items", JSON.stringify(ids)); },
   configured() { return !!(this.get("client_id") && this.get("secret")); },
-  env() { return this.get("env") === "production" ? "production" : "sandbox"; },
+  env() { return "production"; },
   base() { return `https://${this.env()}.plaid.com`; },
 
   async call(path, body, creds) {
@@ -1659,17 +2175,17 @@ const PLAID = {
   },
 
   // Check keys with a free endpoint before saving them.
-  async saveKeys({ client_id, secret, env }) {
+  async saveKeys({ client_id, secret }) {
     client_id = (client_id || this.get("client_id") || "").trim();
     secret = (secret || this.get("secret") || "").trim();
-    env = env === "production" ? "production" : "sandbox";
     if (!client_id || !secret) throw { error_code: "MISSING_KEYS", error_message: "Enter both your client ID and secret." };
     await this.call("/institutions/get", { count: 1, offset: 0, country_codes: ["US"] },
-      { client_id, secret, base: `https://${env}.plaid.com` });
-    const envChanged = env !== this.env() && this.itemIds().length;
-    if (envChanged) this.forgetAllItems();       // tokens only work in the environment that made them
-    this.put("client_id", client_id); this.put("secret", secret); this.put("env", env);
-    return { configured: true, env, reset: !!envChanged };
+      { client_id, secret, base: this.base() });
+    // Connections made in the old Sandbox mode don't work in Production.
+    const fromSandbox = this.get("env") === "sandbox" && this.itemIds().length;
+    if (fromSandbox) this.forgetAllItems();
+    this.put("client_id", client_id); this.put("secret", secret); this.put("env", "production");
+    return { configured: true, reset: !!fromSandbox };
   },
   forgetAllItems() { for (const id of this.itemIds()) this.put("token." + id, null); this.setItemIds([]); },
   clearKeys() { this.forgetAllItems(); this.put("client_id", null); this.put("secret", null); this.put("env", null); return { configured: false }; },
@@ -1769,7 +2285,7 @@ const PLAID = {
   },
 
   async handle(op, args) {
-    if (op === "status") return { configured: this.configured(), env: this.env(), items: this.itemIds() };
+    if (op === "status") return { configured: this.configured(), items: this.itemIds() };
     if (op === "saveKeys") return this.saveKeys(args);
     if (op === "clearKeys") return this.clearKeys();
     if (!this.configured()) throw { error_code: "NOT_CONFIGURED", error_message: "Add your Plaid keys first." };
@@ -1827,8 +2343,18 @@ function monthSummary(d) {
     return { e, budget, spent, left: budget - spent, exps };
   });
   const budget = rows.reduce((a, r) => a + r.budget, 0), spent = rows.reduce((a, r) => a + r.spent, 0);
-  return { rows, budget, spent, left: budget - spent, month: W_MONTHS[m] };
+  const daysLeft = new Date(y, m + 1, 0).getDate() - now.getDate() + 1;
+  const bank = d.bank || {};
+  return {
+    rows, budget, spent, left: budget - spent, month: W_MONTHS[m],
+    days: daysLeft === 1 ? "Last day" : `${daysLeft} days left`,
+    toSort: (bank.inbox || []).length,
+    // A bank that needs signing in again (same codes as needsLogin in the app).
+    signIn: (bank.items || []).some(it => !it.disabled && it.error && W_SIGN_IN.includes(it.error.error_code)),
+  };
 }
+const W_SIGN_IN = ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
+  "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"];
 
 function wText(parent, str, size, color, weight = "regular") {
   const t = parent.addText(str);
@@ -1848,15 +2374,46 @@ function wMeter(parent, width, frac, color, over) {
   }
   track.addSpacer();
 }
-// Fraction of the budget still left (bars start full and shrink).
-const wFrac = (spent, budget) => budget > 0 ? (budget - spent) / budget : 0;
+// How full a bar is: the share of the budget still left (bars start full and
+// shrink), or spent if Settings says so. Same as the app's meter().
+let wSpentBars = false;
+const wFrac = (spent, budget) => wSpentBars ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)
+  : budget > 0 ? (budget - spent) / budget : 0;
+
+// Red count of charges waiting in the Inbox, like an app badge.
+const wBadgeW = n => Math.max(17, String(n > 99 ? "99+" : n).length * 7 + 8);
+function wBadge(parent, n) {
+  const b = parent.addStack();
+  b.size = new Size(wBadgeW(n), 17); b.cornerRadius = 8.5; b.backgroundColor = new Color("#FF3B30");
+  b.centerAlignContent(); b.addSpacer();
+  const t = b.addText(n > 99 ? "99+" : String(n));
+  t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1;
+  b.addSpacer();
+}
+// Caption row: the caption, then a warning if a bank needs signing in again
+// and the Inbox count.
+function wCaption(parent, caption, width, s) {
+  const row = parent.addStack(); row.centerAlignContent(); row.size = new Size(width, 0);
+  const extra = (s.signIn ? 18 : 0) + (s.toSort ? wBadgeW(s.toSort) + 4 : 0);
+  const cap = row.addStack(); cap.size = new Size(Math.max(30, width - extra), 0);
+  wText(cap, caption.toUpperCase(), 11, WC.sec, "semibold"); cap.addSpacer();
+  row.addSpacer();
+  if (s.signIn) {
+    try {
+      const img = row.addImage(SFSymbol.named("exclamationmark.triangle.fill").image);
+      img.imageSize = new Size(14, 14); img.tintColor = WC.orange;
+    } catch (e) { wText(row, "⚠︎", 12, WC.orange, "semibold"); }
+    if (s.toSort) row.addSpacer(4);
+  }
+  if (s.toSort) wBadge(row, s.toSort);
+}
 
 // "Left to spend" block (or one envelope's version of it).
-function wHeader(parent, { caption, left, budget, spent, sub, width, big }) {
-  wText(parent, caption.toUpperCase(), 11, WC.sec, "semibold");
+function wHeader(parent, { caption, left, budget, spent, sub, width, big, s }) {
+  wCaption(parent, caption, width, s);
   parent.addSpacer(1);
   wText(parent, wFmt(left), big, left < 0 ? WC.red : WC.label, "bold");
-  wText(parent, sub, 12, WC.sec);
+  if (sub) wText(parent, sub, 12, WC.sec);
   parent.addSpacer(6);
   wMeter(parent, width, wFrac(spent, budget), wTone(left, budget), spent > budget);
 }
@@ -1909,6 +2466,7 @@ function buildWidget(d, family, param) {
   w.url = URLScheme.forRunningScript();
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
   const s = monthSummary(d);
+  wSpentBars = (d.settings || {}).bars === "spent";
   const want = (param || "").trim().toLowerCase();
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
   const subject = one
@@ -1930,7 +2488,7 @@ function buildWidget(d, family, param) {
   if (family === "accessoryRectangular") {
     const t1 = w.addText(one ? one.e.name : "Left to spend"); t1.font = Font.semiboldSystemFont(12); t1.lineLimit = 1;
     const t2 = w.addText(wFmt(subject.left)); t2.font = Font.boldRoundedSystemFont(20); t2.minimumScaleFactor = 0.5; t2.lineLimit = 1;
-    const t3 = w.addText(`of ${wFmt(subject.budget, true)} · ${s.month}`); t3.font = Font.systemFont(11); t3.lineLimit = 1;
+    const t3 = w.addText(s.days); t3.font = Font.systemFont(11); t3.lineLimit = 1;
     return w;
   }
 
@@ -1951,15 +2509,14 @@ function buildWidget(d, family, param) {
     wText(w, "Check the widget's Parameter (long-press → Edit Widget).", 12, WC.sec).lineLimit = 3;
     return w;
   }
-  const sub = `of ${wFmt(subject.budget)} · ${s.month}`;
 
   if (family === "medium") {
     const row = w.addStack(); row.layoutHorizontally();
     const LW = Math.floor((IW - 14) * 0.4), RW = IW - 14 - LW;
     const left = row.addStack(); left.layoutVertically(); left.size = new Size(LW, 0);
-    wHeader(left, { ...subject, sub: `of ${wFmt(subject.budget, true)}`, width: LW, big: 24 });
+    wHeader(left, { ...subject, sub: null, width: LW, big: 24, s });
     left.addSpacer();
-    wText(left, s.month, 11, WC.sec);
+    wText(left, s.days, 11, WC.sec);
     row.addSpacer(14);
     const right = row.addStack(); right.layoutVertically(); right.spacing = 8; right.size = new Size(RW, 0);
     if (one) one.exps.slice(0, 5).forEach(x => wExpRow(right, x, RW));
@@ -1970,7 +2527,7 @@ function buildWidget(d, family, param) {
   }
 
   if (family === "large") {
-    wHeader(w, { ...subject, sub, width: IW, big: 32 });
+    wHeader(w, { ...subject, sub: s.days, width: IW, big: 32, s });
     w.addSpacer(14);
     const list = w.addStack(); list.layoutVertically(); list.spacing = one ? 7 : 9;
     // The header takes ~96 pt; each envelope row ~35 pt, each expense row ~22 pt.
@@ -1984,7 +2541,7 @@ function buildWidget(d, family, param) {
   }
 
   // small
-  wHeader(w, { ...subject, sub: `of ${wFmt(subject.budget, true)} · ${s.month.slice(0, 3)}`, width: IW, big: 26 });
+  wHeader(w, { ...subject, sub: s.days, width: IW, big: 26, s });
   w.addSpacer();
   if (one) {
     wText(w, `Spent ${wFmt(one.spent)}`, 12, WC.sec);

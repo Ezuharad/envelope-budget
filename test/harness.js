@@ -25,10 +25,10 @@ function launchBrowser() {
 }
 
 // Install Scriptable stand-ins as globals. Returns the shared state they use.
-function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid() }) {
+function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {} }) {
   const ctx = {
     saved: null,            // last data.json written by the script
-    keychain: {},           // Keychain contents
+    keychain: { ...keychain }, // Keychain contents
     html: null,             // page HTML handed to WebView.loadHTML
     page: null,             // Playwright page the WebView forwards to
     widget: null,           // widget passed to Script.setWidget
@@ -93,6 +93,7 @@ function installWidgetMocks() {
     n.addStack = () => { const s = { k: "stack" }; mk(s); n.kids.push(s); return s; };
     n.addText = t => { const x = { k: "text", t, font: { size: 12 }, centerAlignText() {} }; n.kids.push(x); return x; };
     n.addSpacer = l => n.kids.push({ k: "spacer", l });
+    n.addImage = img => { const x = { k: "image", img, imageSize: null }; n.kids.push(x); return x; };
     n.layoutVertically = () => { n.dir = "v"; };
     n.layoutHorizontally = () => { n.dir = "h"; };
     n.centerAlignContent = () => { n.center = true; };
@@ -103,7 +104,9 @@ function installWidgetMocks() {
   globalThis.Color = class {
     constructor(hex, alpha = 1) { this.hex = hex; this.alpha = alpha; }
     static dynamic(light) { return light; }
+    static white() { return new Color("#FFFFFF"); }
   };
+  globalThis.SFSymbol = { named: name => ({ image: { symbol: name }, applyFont() {} }) };
   globalThis.Size = class { constructor(w, h) { this.width = w; this.height = h; } };
   globalThis.Font = {
     systemFont: s => ({ size: s, weight: 400 }),
@@ -114,8 +117,8 @@ function installWidgetMocks() {
 
 // Start the app (not the widget) and open its page in Chromium.
 // Returns { page, ctx, errors, toasts, close }.
-async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid } = {}) {
-  const ctx = installScriptable({ data, screen, plaid });
+async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain } = {}) {
+  const ctx = installScriptable({ data, screen, plaid, keychain });
   const src = fs.readFileSync(SCRIPT_PATH, "utf8");
   new AsyncFunction(src)().catch(e => ctx.scriptError = e);
   while (!ctx.html) await sleep(5);
@@ -175,6 +178,7 @@ function widgetToHTML(w, family, screenWidth = 375) {
     if (n.k === "text") {
       return `<span style="font-size:${n.font.size}px;font-weight:${n.font.weight || 400};color:${color(n.textColor)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:none;max-width:100%">${n.t}</span>`;
     }
+    if (n.k === "image") { const z = n.imageSize || { width: 20, height: 20 }; return `<div class="image" data-symbol="${n.img.symbol}" style="flex:none;width:${z.width}px;height:${z.height}px;background:${color(n.tintColor)}"></div>`; }
     if (n.k === "spacer") return n.l == null ? `<div style="flex:1 1 0"></div>` : `<div style="flex:none;width:${n.l}px;height:${n.l}px"></div>`;
     const st = ["display:flex", `flex-direction:${n.dir === "v" ? "column" : "row"}`,
       `align-items:${n.dir === "v" ? "flex-start" : "center"}`];

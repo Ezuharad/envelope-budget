@@ -4,7 +4,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { launchBrowser, openApp, sleep } = require("./harness");
-const { makeData } = require("./fixtures");
+const { makeData, FIXED_NOW } = require("./fixtures");
 const { createFakePlaid } = require("./fakePlaid");
 
 let browser;
@@ -25,6 +25,21 @@ async function pullToSync(page, distance = 140) {
   await sleep(900);
 }
 
+// Slide a row left with a finger.
+async function swipeLeft(page, selector, distance) {
+  await page.evaluate(async ({ selector, distance }) => {
+    const el = document.querySelector(selector), r = el.getBoundingClientRect();
+    const y = r.top + r.height / 2, x0 = r.right - 20;
+    const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t(x)], changedTouches: [t(x)] }));
+    fire("touchstart", x0);
+    for (let i = 1; i <= 8; i++) { fire("touchmove", x0 - distance * i / 8); await new Promise(r => setTimeout(r, 16)); }
+    fire("touchend", x0 - distance);
+  }, { selector, distance });
+  await new Promise(r => setTimeout(r, 400));
+}
+
 test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
   const plaid = createFakePlaid();
   const app = await openApp(browser, { data: makeData(), plaid });
@@ -35,7 +50,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.equal(await page.locator(".empty b").innerText(), "Import from your bank");
 
     // Keys are checked with Plaid before saving, and stored in the Keychain.
-    await page.click('.pill[data-act="banksettings"]');
+    await page.click('.pill[data-act="plaidkeys"]');
     await sleep(450);
     await sheet().locator("#cid").fill(plaid.KEYS.client_id);
     await sheet().locator("#sec").fill("wrong");
@@ -84,11 +99,49 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     d = await saved();
     assert.equal(d.expenses.filter(x => x.title === "Trader Joe's").length, 2);
 
-    // Ignore a charge.
+    // Move a charge to the Trash from its sheet.
     await page.click('.swipe-body[data-act="sort"]:has-text("Amazon")');
     await sleep(450);
+    assert.equal(await sheet().locator("#ignore").innerText(), "Move to Trash");
     await sheet().locator("#ignore").click();
     await sleep(400);
+    assert.deepEqual(await inboxNames(), ["Shell"]);
+
+    // Swipe left to delete a charge: it goes to the Trash too, and a sync won't bring it back.
+    await swipeLeft(page, '.swipe[data-kind="inbox"] .swipe-body', 120);
+    assert.ok(await page.locator('.swipe[data-kind="inbox"].open .swipe-del').isVisible(), "Delete shows behind the row");
+    await page.click('.swipe[data-kind="inbox"] .swipe-del .sd');
+    await sleep(700);
+    assert.deepEqual(await inboxNames(), []);
+    d = await saved();
+    assert.ok(d.bank.ignored.includes("shell"));
+    assert.equal(d.bank.inbox.length, 0);
+    assert.deepEqual(d.bank.trash.map(r => r.id).sort(), ["amz", "shell"]);
+
+    // Trash: swipe left to restore.
+    await page.click('[data-act="inboxview"][data-id="trash"]');
+    const trashNames = () => page.locator('.swipe-body[data-act="trashitem"] .name').allInnerTexts();
+    assert.deepEqual(await trashNames(), ["Amazon", "Shell"]);
+    await swipeLeft(page, '.swipe[data-kind="trash"][data-id="shell"] .swipe-body', 120);
+    assert.equal(await page.locator('.swipe[data-kind="trash"].open .swipe-del').getAttribute("aria-label"), "Restore");
+    await page.click('.swipe[data-kind="trash"][data-id="shell"] .swipe-del .sd');
+    await sleep(700);
+    assert.deepEqual(await trashNames(), ["Amazon"]);
+    d = await saved();
+    assert.ok(d.bank.inbox.some(r => r.id === "shell") && !d.bank.ignored.includes("shell"));
+
+    // Tap for its sheet: delete it permanently (it still never comes back).
+    await page.click('.swipe-body[data-act="trashitem"]:has-text("Amazon")');
+    await sleep(450);
+    await sheet().locator("#purge").click();
+    await sleep(600);
+    await sheet().locator("#yes").click();
+    await sleep(400);
+    d = await saved();
+    assert.equal(d.bank.trash.length, 0);
+    assert.ok(d.bank.ignored.includes("amz"));
+    assert.match(await page.locator("#view").innerText(), /Trash is empty/);
+    await page.click('[data-act="inboxview"][data-id="sort"]');
     assert.deepEqual(await inboxNames(), ["Shell"]);
 
     // A short pull doesn't sync.
@@ -105,19 +158,106 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(2500);
     assert.equal(await page.locator('[data-act="bankreconnect"]').count(), 0);
 
-    // Banks sub-tab: disconnect (with confirmation) hides the sub-tabs again.
-    await page.click('[data-act="inboxview"][data-id="banks"]');
-    await page.click('[data-act="bankunlink"]');
+    // Settings → Banks: the bank, with its accounts under it.
+    const openBanks = async () => {
+      await page.click('header [data-act="settings"]');
+      await sleep(450);
+      await sheet().locator("#banks").click();
+      await sleep(450);
+    };
+    const closeSheets = async () => {
+      while (await page.locator(".layer:not(.closing)").count()) {
+        await page.locator(".layer:not(.closing)").last().locator("#done").click();
+        await sleep(400);
+      }
+    };
+    await openBanks();
+    assert.match(await sheet().locator(".bank-card").innerText(), /Lakeside Credit Union[\s\S]*Mastercard[\s\S]*Credit card ••1234/);
+
+    // Its page: accounts, and importing can be turned off without disconnecting.
+    await sheet().locator(".bank-card .acct").click();
     await sleep(450);
+    assert.match(await sheet().innerText(), /Accounts[\s\S]*Mastercard/i);
+    await sheet().locator(".toggle").click();
+    await sleep(300);
+    d = await saved();
+    assert.equal(d.bank.items[0].disabled, true);
+    assert.match(await page.locator(".layer .bank-card").innerText(), /Not importing/);
+    const syncs = () => plaid.state.calls.filter(c => c === "/transactions/sync").length;
+    const n0 = syncs();
+    await closeSheets();
+    await pullToSync(page);
+    assert.equal(syncs(), n0, "no sync while importing is off");
+    assert.equal(lastToast(), "Nothing to sync");
+
+    // Back on, then disconnect from the bank's page (with confirmation).
+    await openBanks();
+    await sheet().locator(".bank-card .conn").click();
+    await sleep(450);
+    await sheet().locator(".toggle").click();
+    await sleep(600);
+    assert.equal((await saved()).bank.items[0].disabled, undefined);
+    assert.ok(syncs() > n0, "syncs again when turned back on");
+    await sheet().locator("#unlink").click();
+    await sleep(500);
     await sheet().locator("#yes").click();
     await sleep(500);
     d = await saved();
     assert.equal(d.bank.items.length, 0);
+    assert.match(await sheet().innerText(), /No banks connected/);
+    await closeSheets();
     assert.equal(await page.locator('[data-act="inboxview"]').count(), 0);
 
     // Secrets never end up in data.json.
     const json = JSON.stringify(d);
     assert.ok(!json.includes(plaid.KEYS.secret) && !json.includes("access-token"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("plaid: merchants sent to the Trash, Trash empties after 30 days, Inbox grouped by month", async () => {
+  const DAY = 864e5, row = (id, merchant, date, extra = {}) => ({ id, item_id: "it", account_id: "acc1", merchant, cents: 500, date, pending: false, ...extra });
+  const data = makeData();
+  data.bank = {
+    items: [{ item_id: "it", name: "Card", since: "2026-10-01", cursor: "", accounts: { acc1: { name: "Card", mask: "1", type: "credit" } }, lastSync: 0, error: null }],
+    inbox: [row("n1", "Cafe", "2026-11-18"), row("o1", "Bakery", "2026-10-30")],
+    ignored: ["old", "recent"], rules: { spotify: "trash" }, ruleNames: { spotify: "Spotify" },
+    trash: [row("old", "Old Shop", "2026-10-10", { trashedAt: FIXED_NOW - 31 * DAY }), row("recent", "New Shop", "2026-11-10", { trashedAt: FIXED_NOW - 2 * DAY })],
+  };
+  // A Plaid that sends one charge from Spotify.
+  const plaid = {
+    KEYS: {}, state: { calls: [] },
+    handle(url) {
+      const path = url.replace(/^https:\/\/\w+\.plaid\.com/, "");
+      this.state.calls.push(path);
+      if (path !== "/transactions/sync") return {};
+      return { added: [{ transaction_id: "sp1", account_id: "acc1", amount: 11.99, date: "2026-11-19", authorized_date: "2026-11-19",
+          merchant_name: "Spotify", name: "SPOTIFY", pending: false, pending_transaction_id: null,
+          personal_finance_category: { primary: "ENTERTAINMENT", detailed: "ENTERTAINMENT_MUSIC" } }],
+        modified: [], removed: [], next_cursor: "c1", has_more: false, accounts: [{ account_id: "acc1", name: "Card", mask: "1", type: "credit" }] };
+    },
+  };
+  const keychain = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
+    "envbudget.plaid.items": '["it"]', "envbudget.plaid.token.it": "tok" };
+  const app = await openApp(browser, { data, plaid, keychain });
+  const { page } = app;
+  try {
+    await sleep(1500);   // the sync on launch
+    const d = await app.saved();
+    assert.deepEqual(d.bank.trash.map(r => r.id).sort(), ["recent", "sp1"], "Spotify went to the Trash; the 31-day-old charge is gone");
+    assert.ok(d.bank.ignored.includes("sp1") && d.bank.ignored.includes("old"));
+    assert.deepEqual(d.bank.inbox.map(r => r.id).sort(), ["n1", "o1"]);
+    assert.match(app.lastToast(), /1 sent to Trash/);
+
+    // Inbox and Trash: charges under month headings.
+    await page.click('[data-id="inbox"]');
+    const headings = () => page.$$eval("#view .section-title", els => els.map(e => e.textContent));
+    assert.deepEqual(await headings(), ["November 2026", "October 2026"]);
+    await page.click('[data-act="inboxview"][data-id="trash"]');
+    assert.deepEqual(await headings(), ["November 2026"]);
+    assert.deepEqual(await page.locator('.swipe-body[data-act="trashitem"] .name').allInnerTexts(), ["Spotify", "New Shop"]);
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();

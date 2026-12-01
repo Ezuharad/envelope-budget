@@ -4,6 +4,7 @@
   "description": "Envelope budgeting app for Scriptable (iOS), with a home screen widget and Plaid bank import.",
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.js",
+    "mock": "node mock/server.js",
     "screenshots": "node scripts/screenshots.js"
   },
   "devDependencies": {

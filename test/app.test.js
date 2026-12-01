@@ -126,6 +126,36 @@ test("expenses: Delete button only appears while sliding a row", () => withApp(a
   assert.equal(await delVisible(), "hidden");
 }));
 
+test("expenses: sliding a row shows a trash can that opens; red fills the whole gap", () => withApp(async ({ page, saved }) => {
+  await page.click('[data-id="arch"]');
+  const n0 = await rowCount(page);
+  const row = page.locator("#archList .swipe").first();
+  const box = await row.boundingBox(), y = box.y + box.height / 2;
+  await touch(page, "#archList .swipe-body", [[300, y], [280, y], [250, y], [220, y]]);
+  await sleep(400);
+  const look = () => row.evaluate(el => {
+    const del = el.querySelector(".swipe-del"), sd = del.querySelector(".sd"), body = el.querySelector(".swipe-body");
+    return { label: del.getAttribute("aria-label"), text: del.textContent.trim(), delW: del.getBoundingClientRect().width, rowW: el.getBoundingClientRect().width,
+      gap: -new DOMMatrix(getComputedStyle(body).transform).m41, sdW: sd.getBoundingClientRect().width,
+      svg: del.querySelector("svg").style.transform, lid: del.querySelector(".lid").style.transform };
+  });
+  let v = await look();
+  assert.equal(v.label, "Delete");
+  assert.equal(v.text, "", "an icon, no word");
+  assert.equal(v.delW, v.rowW, "red covers the whole row behind it");
+  assert.equal(Math.round(v.sdW), Math.round(v.gap), "the icon is centred in the uncovered gap");
+  assert.equal(v.svg, "scale(1)");
+  assert.match(v.lid, /rotate\(12/, "lid lifted");
+  // Tap it: the lid shuts, then the row goes.
+  await row.locator(".swipe-del .sd").click();
+  await sleep(80);
+  v = await look();
+  assert.equal(v.lid, "rotate(0deg)");
+  await sleep(600);
+  assert.equal(await rowCount(page), n0 - 1);
+  assert.equal((await saved()).expenses.length, makeData().expenses.length - 1);
+}));
+
 test("moves: shift budget between envelopes without changing the total", () => withApp(async ({ page, sheet, saved }) => {
   const meta = id => page.locator(`.env[data-id="${id}"] .meta`).innerText();
   const total = () => page.locator(".hero-amt").innerText();
@@ -278,4 +308,175 @@ test("no hint or tip text anywhere", () => withApp(async ({ page }) => {
     text += await page.evaluate(() => document.body.innerText);
   }
   assert.doesNotMatch(text, /swipe left|newest first|hold to|tap to|drag to|tap an envelope/i);
+}));
+
+test("settings: a gear on every tab; bars can show money spent", () => withApp(async ({ page, saved, sheet }) => {
+  for (const tab of ["env", "hist", "arch", "inbox"]) {
+    await page.click(`[data-act="tab"][data-id="${tab}"]`);
+    assert.equal(await page.locator('header [data-act="settings"]').count(), 1, tab);
+  }
+  await page.click('[data-act="tab"][data-id="env"]');
+  // Rent is fully spent: no bar when showing what's left, a full one when showing what's spent.
+  const rentBar = () => page.$eval('#envList .env[data-id="r"] .meter i', i => i.style.width);
+  assert.equal(await rentBar(), "0%");
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator('[data-bars="spent"]').click();
+  await sleep(200);
+  assert.equal(await rentBar(), "100%");
+  assert.equal((await saved()).settings.bars, "spent");
+  await sheet().locator('[data-bars="left"]').click();
+  await sleep(200);
+  assert.equal(await rentBar(), "0%");
+  assert.equal((await saved()).settings.bars, undefined);
+}));
+
+test("envelopes: New Envelope button under the list", () => withApp(async ({ page, sheet }) => {
+  assert.equal(await page.locator('header [data-act="add"]').count(), 0, "no + in the header");
+  await page.click('.add-btn[data-act="add"]');
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "New Envelope");
+}));
+
+test("settings: remembered merchants — search, edit, add, swipe to delete", () => {
+  const data = makeData();
+  data.bank = {
+    items: [], ignored: [],
+    inbox: [{ id: "c1", item_id: "i", account_id: "a", merchant: "Shell", cents: 4000, date: `${Y}-${String(M + 1).padStart(2, "0")}-19`, pending: false }],
+    rules: { "trader joe's": "g", chipotle: "f", uber: "t" },
+    ruleNames: { "trader joe's": "Trader Joe's", chipotle: "Chipotle", uber: "Uber" },
+  };
+  return withApp(async ({ page, sheet, saved }) => {
+    await page.click('[data-act="settings"]');
+    await sleep(450);
+    assert.equal(await sheet().locator("#nrules").innerText(), "3");
+    await sheet().locator("#rules").click();
+    await sleep(450);
+    const names = () => sheet().locator("#ruleList .name").allInnerTexts();
+    // Sorted by envelope (Groceries, Rent, Eating out, Transport, Household), then name.
+    assert.deepEqual(await names(), ["Trader Joe's", "Chipotle", "Uber"]);
+
+    // Fuzzy search over names and envelopes (a typo is fine).
+    await sheet().locator("#mq").fill("chipolte");
+    assert.deepEqual(await names(), ["Chipotle"]);
+    await sheet().locator("#mq").fill("transport");
+    assert.deepEqual(await names(), ["Uber"]);
+    await sheet().locator("#mqclear").click();
+    assert.equal((await names()).length, 3);
+
+    // Tap to edit: Uber moves to Household.
+    await sheet().locator('[data-rule="uber"]').click();
+    await sleep(450);
+    await sheet().locator('[data-env="h"]').click();
+    await sheet().locator("#ok").click();
+    await sleep(450);
+    assert.equal((await saved()).bank.rules.uber, "h");
+    assert.match(await sheet().locator('[data-rule="uber"]').innerText(), /Household/);
+
+    // Add a merchant: its charge waiting in the Inbox is sorted right away.
+    await sheet().locator("#addrule").click();
+    await sleep(450);
+    await sheet().locator("#mn").fill("Shell");
+    await sheet().locator('[data-env="t"]').click();
+    await sheet().locator("#ok").click();
+    await sleep(450);
+    let d = await saved();
+    assert.equal(d.bank.rules.shell, "t");
+    assert.equal(d.bank.inbox.length, 0);
+    assert.ok(d.expenses.some(x => x.title === "Shell" && x.env === "t" && x.cents === 4000));
+    assert.deepEqual(await names(), ["Trader Joe's", "Chipotle", "Shell", "Uber"]);
+
+    // Swipe left to delete.
+    const r = await page.locator('.swipe[data-id="chipotle"] .swipe-body').boundingBox();
+    const y = r.y + r.height / 2, x = r.x + r.width - 20;
+    await touch(page, '.swipe[data-id="chipotle"] .swipe-body', [[x, y], ...[1, 2, 3, 4, 5, 6].map(i => [x - i * 20, y])]);
+    await sleep(350);
+    await sheet().locator('.swipe[data-id="chipotle"] .swipe-del .sd').click();
+    await sleep(700);
+    assert.deepEqual(await names(), ["Trader Joe's", "Shell", "Uber"]);
+    assert.equal((await saved()).bank.rules.chipotle, undefined);
+
+    // A merchant can go straight to the Trash; those sort after the envelopes.
+    await sheet().locator("#addrule").click();
+    await sleep(450);
+    await sheet().locator("#mn").fill("Amazon");
+    await sheet().locator('[data-env="trash"]').click();
+    await sheet().locator("#ok").click();
+    await sleep(450);
+    assert.equal((await saved()).bank.rules.amazon, "trash");
+    assert.deepEqual(await names(), ["Trader Joe's", "Shell", "Uber", "Amazon"]);
+    assert.match(await sheet().locator('[data-rule="amazon"] .meta').innerText(), /Trash/);
+  }, { data });
+});
+
+test("history: Breakdown shows merchants as areas, coloured by envelope; tap one for its expenses", () => {
+  const data = makeData();
+  const nov = x => new Date(x.ts).getMonth() === M;
+  // Two real merchants in Groceries (the rest are titled "Groceries", so they're Misc.).
+  data.expenses.filter(x => x.env === "g" && x.title === "Groceries" && nov(x)).slice(0, 3).forEach(x => { x.title = "Trader Joe's"; });
+  // Two tiny Household merchants get folded into Misc. too.
+  data.expenses.push({ id: "t1", env: "h", cents: 400, title: "Hardware Shop", note: "", ts: new Date(Y, M, 3, 12).getTime() },
+    { id: "t2", env: "h", cents: 350, title: "Key Cutter", note: "", ts: new Date(Y, M, 4, 12).getTime() });
+  return withApp(async ({ page }) => {
+    await page.click('[data-act="tab"][data-id="hist"]');
+    await page.click('[data-act="hview"][data-id="area"]');
+    const cells = await page.$$eval(".tm-cell", els => els.map(e => {
+      const r = e.getBoundingClientRect();
+      return { label: e.getAttribute("aria-label"), color: e.style.background, area: r.width * r.height };
+    }));
+    const names = cells.map(c => c.label.replace(/ \$.*$/, ""));
+    // No area is named after an envelope; envelopes show as colour.
+    for (const env of ["Groceries", "Rent", "Eating out", "Transport", "Household"]) assert.ok(!names.includes(env), `${env} isn't an area label: ${names.join(", ")}`);
+    assert.ok(names.includes("Trader Joe's") && names.includes("Dinner"));
+    assert.ok(!names.includes("Hardware Shop") && !names.includes("Key Cutter"), "tiny merchants folded away");
+    assert.equal(cells.filter(c => c.color.includes("--c-blue")).length, 2, "Groceries: Trader Joe's + Misc.");
+    assert.equal(cells.filter(c => c.color.includes("--c-teal") && c.label.startsWith("Misc.")).length, 1, "Household Misc.");
+    // Areas are proportional to spending (gaps between areas aside).
+    const total = data.expenses.filter(nov).reduce((a, x) => a + x.cents, 0) + 1200;   // the refund nets out of its own area
+    const rent = cells.find(c => c.label.startsWith("November rent")), areaTotal = cells.reduce((a, c) => a + c.area, 0);
+    assert.ok(Math.abs(rent.area / areaTotal - 140000 / total) < 0.02, "rent's share of the area matches its share of spending");
+
+    // Tap Dinner: its expenses are listed under just the merchant (with the envelope's colour dot).
+    await page.click('.tm-cell[aria-label^="Dinner"]');
+    assert.equal(await page.locator("#daylist .swipe").count(), data.expenses.filter(x => nov(x) && x.title === "Dinner").length);
+    assert.equal(await page.locator("#daylist .section-title").innerText(), "DINNER");
+    assert.equal(await page.locator("#daylist .section-title .dot").count(), 1);
+    assert.equal(await page.locator(".tm-cell.dim").count(), cells.length - 1);
+    // Groceries' Misc. lists the untitled-merchant expenses; Household's has the two tiny ones.
+    await page.click('.tm-cell[aria-label^="Misc."][style*="--c-blue"]');
+    const miscG = data.expenses.filter(x => nov(x) && x.env === "g" && x.title === "Groceries").length;
+    assert.equal(await page.locator("#daylist .swipe").count(), miscG);
+    await page.click('.tm-cell[aria-label^="Misc."][style*="--c-teal"]');
+    assert.match(await page.locator("#daylist").innerText(), /Hardware Shop[\s\S]*Key Cutter|Key Cutter[\s\S]*Hardware Shop/);
+    await page.click('.tm-cell[aria-label^="Misc."][style*="--c-teal"]');
+    assert.equal(await page.locator("#daylist .swipe").count(), 0);
+    assert.equal(await page.locator(".tm-cell.dim").count(), 0);
+  }, { data });
+});
+
+test("history: burn-down y-axis has even, readable steps when the balance goes negative", () => {
+  const data = makeData();
+  // Spend a little past the whole month's budget.
+  const spent = data.expenses.filter(x => new Date(x.ts).getMonth() === M).reduce((a, x) => a + x.cents, 0);
+  data.expenses.push({ id: "big", env: "h", cents: 250000 - spent + 3500, title: "Couch", note: "", ts: new Date(Y, M, 15, 12).getTime() });
+  return withApp(async ({ page }) => {
+    await page.click('[data-act="tab"][data-id="hist"]');
+    const labels = await page.$$eval('#chart text.c-lbl[text-anchor="end"]', els => els.map(e => ({ t: e.textContent, y: +e.getAttribute("y") })));
+    const values = labels.map(l => Number(l.t.replace(/[$,]/g, "")));
+    assert.ok(values.includes(0) && values.some(v => v < 0), labels.map(l => l.t).join(" "));
+    const steps = values.slice(1).map((v, i) => values[i] - v), gaps = labels.slice(1).map((l, i) => Math.abs(l.y - labels[i].y));
+    assert.ok(steps.every(s => s === steps[0]), "even steps: " + values.join(", "));
+    assert.ok(Math.min(...gaps) >= 20, "labels don't crowd: " + gaps.join(", "));
+  }, { data });
+});
+
+test("settings: version at the bottom; Expenses month headings have no totals", () => withApp(async ({ page, sheet }) => {
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  assert.match(await sheet().locator(".version").innerText(), /^Gudget v\d+(\.\d+)*$/);
+  await sheet().locator("#done").click();
+  await sleep(400);
+  await page.click('[data-act="tab"][data-id="arch"]');
+  const headings = await page.$$eval("#archList .section-title", els => els.map(e => e.textContent));
+  assert.deepEqual(headings, ["November 2026", "October 2026"]);
 }));

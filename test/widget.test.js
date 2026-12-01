@@ -84,3 +84,62 @@ test("widget bars start full and shrink; colors follow pace", async () => {
   const amount = find(w2, n => n.k === "text" && n.t === "$0.00");
   assert.ok(amount, "shows $0.00 left");
 });
+
+// A bank that needs signing in again and 120 charges waiting in the Inbox.
+function withBank(data, error = "ITEM_LOGIN_REQUIRED") {
+  data.bank = {
+    items: [{ item_id: "i1", name: "Bank", accounts: {}, error: error ? { error_code: error } : null }],
+    inbox: Array.from({ length: 120 }, (_, i) => ({ id: "c" + i, merchant: "Shop", cents: 100, date: "2026-11-19" })),
+    ignored: [], rules: {}, ruleNames: {},
+  };
+  return data;
+}
+
+for (const [screenName, screen] of Object.entries(SCREENS)) {
+  for (const family of ["small", "medium", "large"]) {
+    for (const parameter of [null, "Eating out"]) {
+      test(`${family} widget with Inbox count and warning fits on ${screenName} screen${parameter ? ` (${parameter})` : ""}`, async () => {
+        const w = await buildWidget({ data: withBank(makeData()), family, parameter, screen });
+        assert.deepEqual(await overflow(w, family, screen.width), { x: 0, y: 0 });
+      });
+    }
+  }
+}
+
+test("widgets show days left instead of the month, without 'of' amounts", async () => {
+  // Nov 20 in a 30-day month: 11 days left, counting today.
+  for (const family of ["small", "medium", "large", "accessoryRectangular"]) {
+    const t = texts(await buildWidget({ data: makeData(), family }));
+    assert.ok(t.includes("11 days left"), family);
+    assert.ok(!t.some(x => /^of /.test(x) || /November/.test(x)), `${family}: ${t.join(" | ")}`);
+  }
+});
+
+test("widgets show the Inbox count and warn when a bank needs signing in", async () => {
+  for (const family of ["small", "medium", "large"]) {
+    const w = await buildWidget({ data: withBank(makeData()), family });
+    assert.ok(texts(w).includes("99+"), family);
+    assert.ok(find(w, n => n.k === "image" && /exclamationmark/.test(n.img.symbol)), family);
+  }
+  // Nothing waiting, bank fine: neither shows.
+  const quiet = withBank(makeData(), null); quiet.bank.inbox = [];
+  const w = await buildWidget({ data: quiet, family: "small" });
+  assert.ok(!find(w, n => n.k === "image"));
+  assert.ok(!find(w, n => n.k === "stack" && n.cornerRadius === 8.5));
+  // A bank with importing turned off doesn't warn.
+  const off = withBank(makeData()); off.bank.items[0].disabled = true;
+  assert.ok(!find(await buildWidget({ data: off, family: "small" }), n => n.k === "image"));
+});
+
+test("widget bars can show money spent", async () => {
+  const data = makeData();
+  data.settings = { bars: "spent" };
+  data.expenses = [{ id: "a", env: "r", cents: 140000, title: "Rent", note: "", ts: ts(1) }];
+  const w = await buildWidget({ data, family: "small", parameter: "Rent" });
+  const track = find(w, n => n.k === "stack" && n.size && n.size.height === 6);
+  const bar = track.kids.find(k => k.k === "stack");
+  assert.equal(bar.size.width, track.size.width, "full bar when the budget is spent");
+  const w2 = await buildWidget({ data, family: "small", parameter: "Groceries" });
+  const track2 = find(w2, n => n.k === "stack" && n.size && n.size.height === 6);
+  assert.equal(track2.kids.filter(k => k.k === "stack").length, 0, "empty bar when nothing is spent");
+});
