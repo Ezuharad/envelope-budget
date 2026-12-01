@@ -3,3 +3,6 @@ screenshots/
 .DS_Store
 # The copy-ready app (no comments) is kept in the repo.
 !dist/
+
+# Local secrets (tokens). Never commit.
+.env
