@@ -100,6 +100,8 @@ export interface Bank {
   rules: Record<string, string>;
   /** merchantKey → the merchant's name as shown. */
   ruleNames: Record<string, string>;
+  /** merchantKey → the merchant's logo URL, from synced transactions. */
+  logos?: Record<string, string>;
   /** Files from 1.2–1.5 only: moved to Data.trash on load. */
   trash?: (Charge & { trashedAt: Timestamp })[];
 }
@@ -169,6 +171,8 @@ export interface SyncedTransaction {
   pending_id: string | null;
   /** Plaid's category, "PRIMARY/DETAILED". */
   pfc: string;
+  /** The merchant's logo (an https URL on Plaid's servers), if Plaid has one. */
+  logo: string | null;
 }
 
 export interface SyncResult {

@@ -39,7 +39,7 @@ The page calls `post()` to queue messages; the script repeatedly runs `evaluateJ
 - `moves[]`: `{ id, from, to, cents, note, ts }`; they adjust that month's budgets only
 - `budgets["YYYY-MM"][envId]`: monthly snapshot so editing a budget doesn't rewrite history
 - `expenses[]` may have `pending: true` (from a pending charge; cleared when it posts).
-- `bank`: `{ items[], inbox[], ignored[], rules{merchantKey: envId | "trash"}, ruleNames{} }`; an item with `disabled: true` stays connected but isn't synced.
+- `bank`: `{ items[], inbox[], ignored[], rules{merchantKey: envId | "trash"}, ruleNames{}, logos{merchantKey: https URL} }` (logos come from Plaid's `logo_url` on synced transactions); an item with `disabled: true` stays connected but isn't synced.
 - `trash[]`: `{ type: "charge" | "expense" | "move", item, trashedAt }`, kept 30 days. Trashed charges' ids (and trashed imported expenses' `plaidId`s) stay in `bank.ignored` so syncs never bring them back; restoring removes both. Files from 1.2–1.5 had charges in `bank.trash`; they're moved over on load.
 - `settings`: `{ bars?: "spent", pay?: { use: "venmo" | "cashapp" | "paypal" | null, names: { venmo?, cashapp?, paypal? } } }` (`bars` absent = bars and amounts show what's left)
 
@@ -70,7 +70,7 @@ Old files must keep loading; add new fields with defaults (`data.x = data.x || �
 - Trash: holds deleted charges, expenses and moves; swipe to restore (no Restore button); the item's sheet has Delete Permanently (and, for charges, Put it in); auto-deleted after 30 days.
 - Rows: under the title only the envelope (dot and name), status icons (card = imported, pencil = by hand, clock = pending, plus tray/can in search results) and the date. Pending rows are italic.
 - Banks (in Settings): the bank is a bold header row, accounts listed under it; tap for the bank's page (import on/off, reconnect, disconnect).
-- Merchants list: a heading per envelope (then Trash), sorted by envelope order, then name; rows show just the merchant. A merchant is deleted only by swiping left (its sheet has no Delete button).
+- Merchants list: a heading per envelope (then Trash), sorted by envelope order, then name; rows show the merchant's logo (a grey tile with its first letter when there's none or it doesn't load) and name. A merchant is deleted only by swiping left (its sheet has no Delete button).
 - Month headings in Expenses have no totals. Row separators are inset on both sides.
 - Widgets: days left in the month instead of the month name, no "of $X"; red Inbox count; ⚠ when a bank needs sign-in. Widgets can't sync with Plaid themselves, so no notifications.
 - Design for 375 pt wide screens first. Check dark mode too.

@@ -25,4 +25,5 @@ if (trashMoved) {   // files from 1.2–1.5 kept deleted charges under bank
 }
 data.bank.rules = data.bank.rules || {};
 data.bank.ruleNames = data.bank.ruleNames || {};
+data.bank.logos = data.bank.logos || {};   // merchantKey → logo URL (from Plaid)
 data.settings = data.settings || {};   // { bars: "left" | "spent" }

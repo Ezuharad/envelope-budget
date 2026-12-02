@@ -92,6 +92,7 @@ export const PLAID = {
       date: t.authorized_date || t.date, merchant: t.merchant_name || t.name || "Transaction",
       pending: !!t.pending, pending_id: t.pending_transaction_id || null,
       pfc: t.personal_finance_category ? `${t.personal_finance_category.primary}/${t.personal_finance_category.detailed}` : "",
+      logo: t.logo_url || ((t.counterparties || []).find(c => c.type === "merchant" && c.logo_url) || {}).logo_url || null,
     });
     const out = [];
     for (const it of items) {

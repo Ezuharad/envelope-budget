@@ -86,6 +86,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     const tj = d.expenses.find(x => x.plaidId === "tj-p");
     assert.ok(tj, "sorted into Groceries");
     assert.equal(tj.env, "g");
+    assert.deepEqual(d.bank.logos, { shell: "https://plaid-merchant-logos.plaid.com/shell.png" }, "a merchant's logo is remembered");
 
     // Next sync: the pending charge posts (new id and amount), Shell changes.
     await pullToSync(page);

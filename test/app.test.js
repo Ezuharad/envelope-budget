@@ -1007,3 +1007,27 @@ test("track pace: History's charts start with envelopes that don't track pace le
   await sleep(250);
   assert.deepEqual(await off(), ["r"], "a new month starts from the default again");
 }, { data: unpacedRent() }));
+
+test("merchants: rows show the merchant's logo, or its first letter", () => withApp(async ({ page, sheet }) => {
+  // A tiny PNG, served inside the test browser (nothing goes to the internet).
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.route("https://logos.test/**", r => r.fulfill({ status: 200, contentType: "image/png", body: png }));
+  await page.route("https://broken.test/**", r => r.fulfill({ status: 404, body: "" }));
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator("#rules").click();
+  await sleep(600);
+  const row = k => sheet().locator(`.swipe[data-id="${k}"] .m-logo`);
+  assert.equal(await row("shell").locator("img").getAttribute("src"), "https://logos.test/shell.png");
+  assert.equal(await row("shell").evaluate(e => e.querySelector("img").naturalWidth), 1, "the logo loaded");
+  assert.equal(await row("cafe").locator("img").count(), 0, "no logo: no picture");
+  assert.equal(await row("cafe").getAttribute("data-letter"), "C");
+  assert.equal(await row("tj").locator("img").count(), 0, "a logo that doesn't load is removed (the letter shows)");
+  assert.equal(await row("tj").getAttribute("data-letter"), "T");
+}, { data: (() => {
+  const d = makeData();
+  d.bank = { items: [], inbox: [], ignored: [], rules: { cafe: "f", shell: "t", tj: "g" },
+    ruleNames: { cafe: "Cafe", shell: "Shell", tj: "Trader Joe's" },
+    logos: { shell: "https://logos.test/shell.png", tj: "https://broken.test/tj.png" } };
+  return d;
+})() }));

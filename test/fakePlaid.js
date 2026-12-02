@@ -23,7 +23,7 @@ function createFakePlaid() {
     "": {
       added: [
         tx("tj-p", 3094, "Trader Joe's", day(3), { pending: true }),
-        tx("shell", 4500, "Shell", day(2)),
+        tx("shell", 4500, "Shell", day(2), { logo_url: "https://plaid-merchant-logos.plaid.com/shell.png" }),
         tx("old", 999, "Old Cafe", day(28, M - 1)),                       // last month: skipped
         tx("pay", -50000, "Payment Thank You", day(4), {                    // card payment: skipped
           personal_finance_category: { primary: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" } }),

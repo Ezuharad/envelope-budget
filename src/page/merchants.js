@@ -26,6 +26,13 @@ function ruleFields(k) {
   return { words, months: [], day: "", dates: [], amt: "", whole: "" };
 }
 let rulesChanged = null;
+// A merchant's logo (Plaid's), or a tile with its first letter when there's
+// none or it doesn't load.
+const logoHTML = k => {
+  const letter = esc((ruleName(k).match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase()), url = bank.logos[k];
+  return `<span class="m-logo" data-letter="${letter}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+};
+
 export function forgetRule(k) {
   delete bank.rules[k]; delete bank.ruleNames[k];
   save();
@@ -52,7 +59,7 @@ export function merchantsSheet(onChange) {
     return sections.map((sec, i) => `<div class="section-title" style="display:flex;align-items:center${i ? "" : ";margin-top:4px"}">${sec.head}</div>
         <div class="group">${sec.keys.map(k => `<div class="swipe" data-id="${esc(k)}" data-kind="rule">
           <button class="swipe-del" data-forget="${esc(k)}" aria-label="Delete"><span class="sd">${I.binLid}</span></button>
-          <div class="swipe-body" data-rule="${esc(k)}" data-act=""><div class="main"><div class="name" style="font-weight:400">${esc(ruleName(k))}</div></div>
+          <div class="swipe-body" data-rule="${esc(k)}" data-act="">${logoHTML(k)}<div class="main"><div class="name" style="font-weight:400">${esc(ruleName(k))}</div></div>
           <span class="disclosure">${I.disc}</span></div></div>`).join("")}</div>`).join("");
   };
   const { sheet, close, live } = openSheet(`

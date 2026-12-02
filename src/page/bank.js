@@ -31,6 +31,7 @@ export const ago = ts => {
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} hr ago` : `${Math.round(s / 86400)} d ago`;
 };
 export const acctLabel = (it, id) => { const a = it && it.accounts[id]; return a ? `${a.name}${a.mask ? " ••" + a.mask : ""}` : ""; };
+
 const isCardPayment = (it, t) => {
   const a = it.accounts[t.account_id];
   return a && a.type === "credit" && t.cents < 0 && /^(LOAN_PAYMENTS|TRANSFER_IN)\//.test(t.pfc || "");
@@ -41,6 +42,7 @@ function mergeSync(it, res) {
   const n = { inbox: 0, auto: 0, trashed: 0, removed: 0, skipped: 0 };
   for (const a of res.accounts || []) it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };
   const upsert = (t, modified) => {
+    if (t.logo && /^https:\/\//.test(t.logo)) bank.logos[merchantKey(t.merchant)] = t.logo;
     if (t.date < it.since) { n.skipped++; return; }
     if (isCardPayment(it, t)) { n.skipped++; return; }
     // A posted transaction replacing its pending version.
