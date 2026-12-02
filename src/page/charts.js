@@ -70,11 +70,12 @@ function drawChart(box, { y, m, budget, rem, bands = [], color, onDay, upfront =
     sd.setAttribute("cx", X(d)); sd.setAttribute("cy", Y(rem[d]));
     dim.setAttribute("x", X(d)); dim.setAttribute("width", Math.max(0, W - R - X(d)));
     onDay(d);
-    if (e.cancelable) e.preventDefault();
   };
   const stop = () => { g.style.display = "none"; end.style.display = ""; onDay(null); };
-  svg.addEventListener("touchstart", scrub, { passive: false });
-  svg.addEventListener("touchmove", scrub, { passive: false });
+  // The page still scrolls up and down under a finger on the chart
+  // (touch-action: pan-y); the slider follows the finger sideways meanwhile.
+  svg.addEventListener("touchstart", scrub, { passive: true });
+  svg.addEventListener("touchmove", scrub, { passive: true });
   svg.addEventListener("touchend", stop);
   svg.addEventListener("touchcancel", stop);
 }

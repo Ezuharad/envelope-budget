@@ -229,9 +229,12 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
   const res = await page.evaluate(async () => {
     const svg = document.querySelector("#chart svg"), r = svg.getBoundingClientRect(), card = document.querySelector(".card");
     const heights = new Set(), texts = [], dims = [];
+    let blocked = 0;   // touches the chart stopped the page from scrolling with
     const fire = (type, x) => {
       const t = new Touch({ identifier: 1, target: svg, clientX: x, clientY: r.top + 60 });
-      svg.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }));
+      const ev = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] });
+      svg.dispatchEvent(ev);
+      if (ev.defaultPrevented) blocked++;
     };
     fire("touchstart", r.left + 50);
     for (let x = r.left + 40; x < r.right; x += 5) {
@@ -242,6 +245,8 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
       dims.push({ x: +dim.getAttribute("x"), w: +dim.getAttribute("width"), line: +sl.getAttribute("x1") });
     }
     fire("touchend", r.right);
+    window.__touchAction = getComputedStyle(svg).touchAction;
+    window.__blocked = blocked;
     return { heights: [...heights], texts, dims, right: +document.querySelector("#sdim").getAttribute("x") + +document.querySelector("#sdim").getAttribute("width") };
   });
   // The days after the finger are dimmed: from the scrub line to the chart's right edge.
@@ -249,6 +254,8 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
   assert.ok(res.dims.every(d => Math.abs(d.x + d.w - res.right) < 0.01), "…and runs to the right edge");
   assert.ok(res.dims[0].w > res.dims[res.dims.length - 1].w, "less is dimmed further right");
   assert.equal(res.heights.length, 1, "card height stayed fixed");
+  assert.equal(await page.evaluate(() => window.__blocked), 0, "scrubbing never stops the page scrolling");
+  assert.equal(await page.evaluate(() => window.__touchAction), "pan-y", "the page scrolls up and down under a finger on the chart");
   assert.ok(res.texts.every(t => !t.includes("−")), "no per-day change in the readout");
 }));
 
