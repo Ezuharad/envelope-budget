@@ -98,9 +98,9 @@ export const PLAID = {
     for (const it of items) {
       const token = this.get("token." + it.item_id);
       if (!token) { out.push({ item_id: it.item_id, error: { error_code: "NO_TOKEN", error_message: "This connection's key is missing on this phone. Reconnect it." } }); continue; }
-      let attempt = 0;
+      let attempt = 0, fromStart = false;
       while (true) {
-        let cursor = it.cursor || undefined;
+        let cursor = fromStart ? undefined : it.cursor || undefined;
         const res = { item_id: it.item_id, added: [], modified: [], removed: [], accounts: [], next_cursor: it.cursor || "" };
         try {
           let more = true;
@@ -119,6 +119,10 @@ export const PLAID = {
           out.push(res); break;
         } catch (e) {
           if (e && e.error_code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" && attempt++ < 3) continue;
+          // Plaid doesn't accept the saved cursor (e.g. data copied from another
+          // phone or the mock): sync this bank from the start once instead. The
+          // page already knows the charges it has seen, so nothing doubles up.
+          if (e && !fromStart && it.cursor && /cursor/i.test(e.error_message || "") && /^INVALID_/.test(e.error_code || "")) { fromStart = true; continue; }
           out.push({ item_id: it.item_id, error: { error_code: e.error_code || "UNKNOWN", error_message: e.display_message || e.error_message || String(e) } });
           break;
         }

@@ -269,3 +269,41 @@ test("plaid: merchants sent to the Trash, Trash empties after 30 days, Inbox gro
     await app.close();
   }
 });
+
+test("plaid: a saved cursor Plaid rejects is dropped, and the bank syncs from the start", async () => {
+  const data = makeData();
+  data.bank = {
+    items: [{ item_id: "it", name: "Card", since: "2026-11-01", cursor: "not-a-plaid-cursor", accounts: { acc1: { name: "Card", mask: "1", type: "credit" } }, lastSync: 0, error: null }],
+    inbox: [{ id: "a1", item_id: "it", account_id: "acc1", merchant: "Cafe", cents: 500, date: "2026-11-18", pending: false }],
+    ignored: ["gone"], rules: {}, ruleNames: {},
+  };
+  const tx = (id, merchant, cents) => ({ transaction_id: id, account_id: "acc1", amount: cents / 100, date: "2026-11-19", authorized_date: "2026-11-19",
+    merchant_name: merchant, name: merchant, pending: false, pending_transaction_id: null, personal_finance_category: { primary: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_COFFEE" } });
+  const cursors = [];
+  const plaid = {
+    KEYS: {}, state: { calls: [] },
+    handle(url, b) {
+      const path = url.replace(/^https:\/\/\w+\.plaid\.com/, "");
+      if (path !== "/transactions/sync") return {};
+      cursors.push(b.cursor === undefined ? "(none)" : b.cursor);
+      if (b.cursor && b.cursor !== "good-1")
+        return { error_type: "INVALID_REQUEST", error_code: "INVALID_FIELD", error_message: "cursor must be a properly formatted string" };
+      if (b.cursor === "good-1") return { added: [], modified: [], removed: [], next_cursor: "good-1", has_more: false, accounts: [] };
+      // From the start: everything again, including what the app already has or ignores.
+      return { added: [tx("a1", "Cafe", 500), tx("gone", "Old Shop", 700), tx("n1", "Bakery", 900)],
+        modified: [], removed: [], next_cursor: "good-1", has_more: false, accounts: [{ account_id: "acc1", name: "Card", mask: "1", type: "credit" }] };
+    },
+  };
+  const keychain = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
+    "envbudget.plaid.items": '["it"]', "envbudget.plaid.token.it": "tok" };
+  const app = await openApp(browser, { data, plaid, keychain });
+  try {
+    await sleep(1500);   // the sync on launch
+    const d = await app.saved();
+    assert.deepEqual(cursors.slice(0, 2), ["not-a-plaid-cursor", "(none)"], "rejected, then from the start");
+    const it = d.bank.items[0];
+    assert.equal(it.error, null, "no error under the bank");
+    assert.equal(it.cursor, "good-1", "Plaid's new cursor is saved");
+    assert.deepEqual(d.bank.inbox.map(r => r.id).sort(), ["a1", "n1"], "nothing doubled up; the ignored charge stays out");
+  } finally { await app.close(); }
+});
