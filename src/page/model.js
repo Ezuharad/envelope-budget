@@ -2,7 +2,7 @@
 import { keyOf, monthBudget } from "../shared/rules.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
-import { isCur, nowYM } from "./helpers.js";
+import { isCur, nowYM, sum } from "./helpers.js";
 
 /** @type {import("../shared/types").Color[]} */
 export const COLORS = ["blue", "green", "orange", "purple", "pink", "teal", "yellow", "indigo", "brown", "mint", "red", "gray"];
@@ -44,4 +44,34 @@ export function expensesFor(id, y, m) {
 export function envelopesForMonth(y, m) {
   const snap = data.budgets[keyOf(y, m)] || {};
   return data.envelopes.filter(e => (e.id in snap) || expensesFor(e.id, y, m).length || (isCur(y, m) && !e.deleted));
+}
+
+// Lifetime savings (History's Saved card): for every finished month up to
+// and including y/m, the budget that was left at the end (a month that went
+// over counts against it). The month in progress isn't finished, so it
+// isn't counted. Returns { cents, months, first } (first: earliest month
+// counted, or null).
+export function savedThrough(y, m) {
+  const n = nowYM();
+  let end = { y, m };
+  if (y > n.y || (y === n.y && m >= n.m)) end = n.m ? { y: n.y, m: n.m - 1 } : { y: n.y - 1, m: 11 };
+  // The earliest month with anything in it: an expense, a move or a budget snapshot.
+  /** @type {{ y: number, m: number } | null} */
+  let start = null;
+  const seen = (Y, M) => { if (!start || Y < start.y || (Y === start.y && M < start.m)) start = { y: Y, m: M }; };
+  for (const x of [...data.expenses, ...data.moves]) { const d = new Date(x.ts); seen(d.getFullYear(), d.getMonth()); }
+  for (const k of Object.keys(data.budgets)) { const [Y, Mo] = k.split("-").map(Number); seen(Y, Mo - 1); }
+  let cents = 0, months = 0;
+  /** @type {{ y: number, m: number } | null} */
+  let first = null;
+  for (let Y = start ? start.y : 0, Mo = start ? start.m : 0; start && (Y < end.y || (Y === end.y && Mo <= end.m));) {
+    const envs = envelopesForMonth(Y, Mo);
+    if (envs.length) {
+      cents += envs.reduce((a, e) => a + budgetFor(e, Y, Mo) - sum(expensesFor(e.id, Y, Mo)), 0);
+      months++;
+      if (!first) first = { y: Y, m: Mo };
+    }
+    if (Mo === 11) { Y++; Mo = 0; } else Mo++;
+  }
+  return { cents, months, first };
 }

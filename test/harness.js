@@ -84,7 +84,8 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Safari = { openInApp: async () => { ctx.safariOpened++; } };
   globalThis.ShareSheet = { present: async items => { ctx.shared.push(items); return { completed: true }; } };
   globalThis.Pasteboard = { copy: text => { ctx.copied.push(text); }, paste: () => ctx.copied[ctx.copied.length - 1] || "" };
-  globalThis.Timer = { schedule: (ms, repeat, fn) => setTimeout(fn, Math.min(ms, 20)) };
+  // Short waits are sped up; long ones (the 6 s "is the page still there?" check) run in real time.
+  globalThis.Timer = { schedule: (ms, repeat, fn) => setTimeout(fn, ms >= 5000 ? ms : Math.min(ms, 20)) };
   globalThis.URLScheme = { forRunningScript: () => "scriptable:///run/Envelope%20Budget" };
   globalThis.Device = { screenSize: () => ({ width: screen.width, height: screen.height }) };
   globalThis.config = { runsInWidget: !!widget, widgetFamily: widget ? widget.family : null };
@@ -92,11 +93,19 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Script = { name: () => "Envelope Budget", complete() {}, setWidget(w) { ctx.widget = w; } };
   installWidgetMocks();
   globalThis.WebView = class {
-    async loadHTML(h) { ctx.html = h; }
+    async loadHTML(h) {
+      ctx.html = h;
+      if (ctx.page && !ctx.closed) {   // drawn again (after the page died): show the new page
+        ctx.reloads = (ctx.reloads || 0) + 1;
+        ctx.dead = false;
+        await ctx.page.setContent(h);
+      }
+    }
     present() { return new Promise(() => {}); }   // stays open for the whole test
     async evaluateJavaScript(js, useCallback) {
       while (!ctx.page && !ctx.closed) await sleep(10);
       if (ctx.closed) throw new Error("web view closed");   // ends the script's message loop
+      if (ctx.dead) return new Promise(() => {});           // iOS shut the page down: no answer, ever
       if (useCallback) {
         // The script waits for the page's next message, like on the phone.
         return ctx.page.evaluate(() => new Promise(r => { window.completion = r; __wait(); }));

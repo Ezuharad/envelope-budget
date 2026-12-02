@@ -5,6 +5,7 @@ import { mountBreakdown, mountCalendar, mountHist, pickedNow } from "./charts.js
 import { data } from "./data.js";
 import { confirmDelete, envelopeSheet } from "./envelope-sheet.js";
 import { expenseSheet } from "./expense-sheet.js";
+import { showCard } from "./history.js";
 import { $, targetOf } from "./helpers.js";
 import { sortSheet } from "./inbox.js";
 import { envelopesForMonth } from "./model.js";
@@ -39,9 +40,14 @@ export const actions = {
   del: id => confirmDelete(id),
   prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
   next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
+  hcard: id => showCard(Number(id)),
   hview: id => inPlace(() => { state.histView = id; state.calDay = state.areaSel = null; render(); }),
   area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
-  calday: id => { const d = Number(id); state.calDay = state.calDay === d ? null : d; mountCalendar(); },
+  calday: id => {
+    const d = Number(id), n = new Date(), { y, m } = state.hist;
+    if (y === n.getFullYear() && m === n.getMonth() && d > n.getDate()) return;   // after today: nothing to show
+    state.calDay = state.calDay === d ? null : d; mountCalendar();
+  },
   expdel: id => deleteExpense(id),
   settings: () => settingsSheet(),
   plaidkeys: () => plaidKeysSheet(),

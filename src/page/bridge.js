@@ -1,13 +1,17 @@
 // Page ↔ Scriptable bridge.
 // Messages to the Scriptable side queue up here until it asks for the next
-// one (by calling __wait). Only the latest save needs to be kept.
+// one (by calling __wait). Only the latest save needs to be kept. With nothing
+// to send, the page answers "" after 2 s anyway, so the Scriptable side knows
+// it's still alive (see script/main.js).
 import { data } from "./data.js";
 
 let waiter = null;
 const outq = [];
 window.__wait = function () {
-  if (outq.length) completion(outq.shift());
-  else waiter = completion;
+  if (outq.length) { completion(outq.shift()); return; }
+  const done = completion;
+  waiter = done;
+  setTimeout(() => { if (waiter === done) { waiter = null; done(""); } }, 2000);
 };
 export function post(obj, isSave) {
   const m = JSON.stringify(obj);

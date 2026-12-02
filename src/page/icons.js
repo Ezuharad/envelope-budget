@@ -20,9 +20,10 @@ export const I = {
   archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="4.5" rx="1.2"/><path d="M4.7 9v9.3c0 .9.7 1.7 1.7 1.7h11.2c1 0 1.7-.8 1.7-1.7V9M10 12.6h4"/></svg>',
   pencil: '<svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4.2L16 4.8a2.1 2.1 0 0 1 3 3L8.7 18.5zM14.2 6.6l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  // Money back: an arrow turning back around a dollar sign (the arrow, .rot,
-  // turns as the row slides).
-  refund: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g class="rot"><path d="M6.3 6.3A8 8 0 1 1 4 12"/><path d="M3.4 4.6l3.8.2-.2 3.8z" fill="currentColor"/></g><path d="M14.2 9.4c-.4-.8-1.2-1.2-2.2-1.2-1.3 0-2.3.7-2.3 1.7 0 2.4 4.7 1.4 4.7 3.9 0 1.1-1 1.9-2.4 1.9-1.1 0-2-.5-2.5-1.3M12 6.9v1.3M12 15.7v1.4"/></svg>',
+  // Money back: an arrow running anticlockwise (backwards) around a dollar
+  // sign, its head pointing along the circle (the arrow, .rot, turns as the
+  // row slides, also anticlockwise).
+  refund: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g class="rot"><path d="M4 12A8 8 0 1 0 7.1 5.6"/><path d="M4.2 8l1.8-3.8 2.2 2.8z" fill="currentColor" stroke-width="1.4"/></g><path d="M14.2 9.4c-.4-.8-1.2-1.2-2.2-1.2-1.3 0-2.3.7-2.3 1.7 0 2.4 4.7 1.4 4.7 3.9 0 1.1-1 1.9-2.4 1.9-1.1 0-2-.5-2.5-1.3M12 6.9v1.3M12 15.7v1.4"/></svg>',
   tickW: '<svg viewBox="0 0 16 16"><path d="M3.5 8.3l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   tick: '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   spinner: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',

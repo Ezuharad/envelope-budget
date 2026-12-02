@@ -24,6 +24,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .title-row .large{margin:0;min-width:0}
 .title-acts{display:flex;align-items:center;gap:6px;flex:none}
 .hero{background:var(--card);border-radius:14px;padding:16px}
+.cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.cards::-webkit-scrollbar{display:none}
+.cards>.hero{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}
+.dots{display:flex;justify-content:center;margin:2px 0 -4px}
+.dots button{width:22px;height:18px;display:grid;place-items:center;padding:0}
+.dots button::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ter);transition:background .2s}
+.dots button.on::before{background:var(--sec)}
 .hero-label{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
 .hero-amt{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px;margin:2px 0 0}
 .hero-sub{color:var(--sec);font-size:15px;margin:0 0 12px}
@@ -40,6 +47,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .meta{font-size:13px;color:var(--sec);font-variant-numeric:tabular-nums}
 .amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .amt small{display:block;font-size:12px;font-weight:400;color:var(--sec)}
+#envList .amt{flex:none;width:calc(var(--amt) + 2px)}
 .amt.green{color:var(--green)}.amt.orange{color:var(--orange)}.amt.red{color:var(--red)}
 .disclosure{color:var(--ter);width:8px;flex:none}
 .del{display:none;position:absolute;left:-8px;top:-8px;width:26px;height:26px;border-radius:50%;background:#8E8E93;
@@ -192,7 +200,7 @@ body.locked{position:fixed;left:0;right:0;overflow:hidden}
 .cal-d.today .n{color:var(--card);font-weight:700}
 .cal-d.today .t{color:var(--card);opacity:.75}
 .cal-d.today.sel{background:var(--label);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--label)}
-.cal-d.future{opacity:.35}
+.cal-d.future{opacity:.35}.cal-d:disabled{color:inherit}
 .cal-d.sel{background:var(--fill)}
 .cal-d .dots{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;align-content:center;gap:2px;flex:none}
 .cal-d .dots i{border-radius:50%;flex:none}

@@ -153,7 +153,8 @@ export function mountCalendar() {
   const all = envelopesForMonth(y, m).map(e => ({ e, byDay: dailyTotals(e.id, y, m).byDay }));
   const series = all.filter(s => shown(s.e.id));
   const dayTotal = d => series.reduce((a, s) => a + s.byDay[d], 0);
-  const sel = state.calDay && state.calDay <= days ? state.calDay : null;
+  // Days after today can't be picked (like the Line chart, which stops at today).
+  const sel = state.calDay && state.calDay <= days && !future(state.calDay) ? state.calDay : null;
 
   // Dot area is proportional to the amount. The scale tops out at the
   // month's 90th-percentile envelope-day, so one huge payment (like rent)
@@ -196,7 +197,7 @@ export function mountCalendar() {
   for (let i = new Date(y, m, 1).getDay(); i > 0; i--) g += "<div></div>";
   for (let d = 1; d <= days; d++) {
     const hits = series.filter(s => s.byDay[d]), t = dayTotal(d);
-    g += `<button class="cal-d${d === today ? " today" : ""}${d === sel ? " sel" : ""}${future(d) ? " future" : ""}" data-act="calday" data-id="${d}">
+    g += `<button class="cal-d${d === today ? " today" : ""}${d === sel ? " sel" : ""}${future(d) ? " future" : ""}" ${future(d) ? "disabled" : `data-act="calday" data-id="${d}"`}>
         <span class="n">${d}</span>
         <span class="dots" style="width:${BOX_W + 0.5}px;height:${BOX_H}px">${dotsFor(d)}</span>
         <span class="t">${hits.length ? fmt(t, true) : ""}</span></button>`;

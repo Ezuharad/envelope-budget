@@ -6,7 +6,7 @@ import { data } from "./data.js";
 import { envHTML } from "./envelopes.js";
 import { expensesHTML } from "./expenses.js";
 import { $, nowYM } from "./helpers.js";
-import { histHTML } from "./history.js";
+import { histHTML, mountCards } from "./history.js";
 import { I } from "./icons.js";
 import { ensureSnapshot } from "./model.js";
 import { payCfg } from "./payments.js";
@@ -17,7 +17,7 @@ const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Sett
 export const title = (name, extra = "") => `<div class="title-row"><h1 class="large">${name}</h1><span class="title-acts">${extra}${gearBtn()}</span></div>`;
 // only: the History chart filter (envelope ids picked; empty = all), or null
 // for the month's default (see pickedNow in charts.js).
-/** @type {{ tab: string, edit: boolean, hist: { y: number, m: number }, histView: string, calDay: any, areaSel: any, only: Set<string> | null, expView: string | null, archQuery: string }} */
+/** @type {{ tab: string, edit: boolean, hist: { y: number, m: number }, histView: string, calDay: any, areaSel: any, only: Set<string> | null, histCard?: number, expView: string | null, archQuery: string }} */
 export const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, only: null, expView: null, archQuery: "" };
 export const view = $("#view");
 
@@ -31,7 +31,7 @@ export function render() {
   document.body.classList.toggle("edit", state.edit);
   if (state.tab === "env") view.innerHTML = envHTML();
   else if (state.tab === "arch") view.innerHTML = expensesHTML();
-  else { view.innerHTML = histHTML(); mountHist(); }
+  else { view.innerHTML = histHTML(); mountCards(); mountHist(); }
   renderTabbar();
 }
 export function renderTabbar() {

@@ -285,7 +285,7 @@ test("history: previous month shows last month's spending", () => withApp(async 
   await page.click('[data-id="hist"]');
   await page.click('[data-act="prev"]');
   assert.match(await page.locator(".month").innerText(), /October/);
-  assert.equal(await page.locator(".hero-amt").innerText(), "$54.00");
+  assert.equal(await page.locator(".hero-amt").first().innerText(), "$54.00", "the Spent card");
 }));
 
 test("sheets stay clear of the top of the screen; one toast at a time", () => withApp(async ({ page, toasts }) => {
@@ -671,8 +671,8 @@ test("history: the envelope list works as filter chips, the same on every chart"
 
 test("history: month selector at the top, sub-tabs under the Spent card, readout under the chart; Breakdown filters the list", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="hist"]');
-  const order = await page.$$eval("#view .hero, #view .month, #view .hist-seg, #view .card", e => e.map(x => x.className.split(" ").pop()));
-  assert.deepEqual(order, ["month", "hero", "hist-seg", "card"]);
+  const order = await page.$$eval("#view .cards, #view .month, #view .hist-seg, #view .card", e => e.map(x => x.className.split(" ").pop()));
+  assert.deepEqual(order, ["month", "cards", "hist-seg", "card"], "the Spent (and Saved) cards sit between the month and the sub-tabs");
   assert.equal(await page.locator(".card .seg").count(), 0, "the sub-tabs aren't inside the chart card");
   assert.equal(await page.locator(".chart-head").count(), 0);
   const y = sel => page.$eval(sel, e => e.getBoundingClientRect().top);
@@ -1038,3 +1038,87 @@ test("merchants: rows show the merchant's logo, or its first letter", () => with
     logos: { shell: "https://logos.test/shell.png", tj: "https://broken.test/tj.png" } };
   return d;
 })() }));
+
+test("app: if the page dies in the background (black screen), it's drawn again and keeps working", () => withApp(async ({ page, ctx, saved }) => {
+  await sleep(300);
+  ctx.dead = true;                       // what iOS does to the page while Gudget sits in the background
+  for (let i = 0; i < 100 && !ctx.reloads; i++) await sleep(100);   // noticed within ~6–8 s
+  assert.equal(ctx.reloads, 1, "drawn again");
+  await sleep(500);
+  assert.equal(await page.locator("h1.large").first().innerText(), "Envelopes");
+  // And it still saves: change a setting.
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await page.locator('.layer [data-bars="spent"]').click();
+  assert.equal((await saved()).settings.bars, "spent");
+}));
+
+test("envelopes: the bars line up however long each amount is", async () => {
+  const data = makeData();
+  data.expenses = data.expenses.filter(x => x.env !== "h");    // Household: nothing spent ($100.00 left)
+  data.envelopes.find(e => e.id === "g").budget = 1200000;     // Groceries: a five-figure amount left
+  await withApp(async ({ page }) => {
+    const bars = await page.$$eval("#envList .env .meter", ms => ms.map(m => { const r = m.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
+    const amts = await page.$$eval("#envList .env .amt b, #envList .env .amt", as => as.map(a => a.textContent));
+    assert.ok(bars.length >= 3, "several envelopes");
+    assert.ok(bars.every(b => b[0] === bars[0][0] && b[1] === bars[0][1]), `same left and right edges: ${JSON.stringify(bars)} for ${amts}`);
+  }, { data });
+});
+
+// History's second card: lifetime savings over finished months.
+const savedCard = page => page.locator("#histCards .hero").nth(1);
+
+test("history: swiping the Spent card shows Saved, the money left over in finished months", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await sleep(300);
+  // November is still going, so only October counts: Groceries $600 budget − $54 spent.
+  assert.match(await savedCard(page).innerText(), /SAVED\s+\$546\.00\s+1 month since Oct 2026/i);
+  await page.click('[data-act="prev"]');   // October: the same, up to and including it
+  await sleep(300);
+  assert.match(await savedCard(page).innerText(), /\$546\.00\s+1 month since Oct 2026/);
+}));
+
+test("history: a month that went over counts against Saved", () => {
+  const d = makeData();
+  d.budgets = { "2026-09": { g: 10000 }, "2026-10": { g: 10000, r: 5000 } };
+  d.expenses.push({ id: "sep", env: "g", cents: 12000, title: "Big shop", note: "", ts: new Date(2026, 8, 10, 12).getTime() });
+  // September: $100 − $120 = −$20. October: Groceries $100 − $54, Rent $50 − $0 = $96. Total $76.
+  return withApp(async ({ page }) => {
+    await page.click('[data-act="tab"][data-id="hist"]');
+    await sleep(300);
+    assert.match(await savedCard(page).innerText(), /\$76\.00\s+2 months since Sep 2026/);
+  }, { data: d });
+});
+
+test("history: the dots switch cards, and the card stays when the month changes", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await sleep(300);
+  const left = () => page.$eval("#histCards", b => b.scrollLeft);
+  const on = () => page.$$eval("#histDots button", bs => bs.findIndex(b => b.classList.contains("on")));
+  assert.equal(await left(), 0);
+  await page.click('#histDots [data-id="1"]');
+  await sleep(700);
+  assert.ok(await left() > 0, "scrolled to Saved");
+  assert.equal(await on(), 1);
+  await page.click('[data-act="prev"]');
+  await sleep(400);
+  assert.ok(await left() > 0, "still on Saved in October");
+  assert.equal(await on(), 1);
+}));
+
+test("history: days after today can't be tapped in the Calendar (like the Line chart)", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await page.click('[data-act="hview"][data-id="cal"]');
+  await sleep(300);
+  const readout = () => page.locator("#readout").innerText();
+  const before = await readout();
+  const future = page.locator(".cal-d.future").first();
+  assert.ok(await future.isDisabled(), "a day after today is disabled");
+  await future.dispatchEvent("click");
+  await sleep(200);
+  assert.equal(await readout(), before, "nothing picked");
+  assert.equal(await page.locator(".cal-d.sel").count(), 0);
+  await page.locator('.cal-d[data-id="20"]').click();   // today still can be
+  await sleep(200);
+  assert.match(await readout(), /^Nov 20 · /);
+}));

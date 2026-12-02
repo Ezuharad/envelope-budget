@@ -85,32 +85,52 @@ if (config.runsInWidget || WIDGET_PREVIEW) {
   else await widget["present" + family[0].toUpperCase() + family.slice(1)]();
   Script.complete();
 } else {
-  const data = await loadData();
   const wv = new WebView();
-  await wv.loadHTML(buildHTML(data));
+  await wv.loadHTML(buildHTML(await loadData()));
   let open = true;
   const closed = wv.present(true).then(() => { open = false; });
+  const pause = ms => new Promise(r => Timer.schedule(ms, false, () => r(null)));
+
+  // Wait until the page is on screen: talking to it while it was still
+  // appearing left the screen black. Asking without waiting for an answer
+  // (false) is safe at any time.
+  async function untilPainted() {
+    await pause(800);
+    for (let i = 0; i < 60 && open; i++) {   // up to ~15 s more, then go on anyway
+      let painted = false;
+      try { painted = await wv.evaluateJavaScript("window.__painted === true", false); } catch (e) {}
+      if (painted) return;
+      await pause(250);
+    }
+  }
+
+  // iOS sometimes shuts down the page while Gudget is in the background,
+  // leaving a black screen when it comes back. The page answers __wait at
+  // least every 2 s (page/bridge.js), so no answer for 6 s means it's gone:
+  // draw it again from the saved data.
+  const GONE = {};
+  async function redraw() {
+    try { await wv.loadHTML(buildHTML(await loadData(false))); } catch (e) { console.error(e); }
+    await untilPainted();
+  }
 
   // The page hands us messages by calling the `completion` callback of a
   // pending evaluateJavaScript call; we immediately wait for the next one.
   (async () => {
-    // Start listening only once the page is on screen: starting while it was
-    // still appearing left the screen black (and a fixed wait wasn't always
-    // long enough, e.g. when opened from the widget). Asking without waiting
-    // for an answer (false) is safe at any time.
-    const pause = ms => new Promise(r => Timer.schedule(ms, false, () => r(null)));
-    await pause(800);
-    for (let i = 0; i < 60 && open; i++) {   // up to ~15 s more, then start anyway
-      let painted = false;
-      try { painted = await wv.evaluateJavaScript("window.__painted === true", false); } catch (e) {}
-      if (painted) break;
-      await pause(250);
-    }
+    await untilPainted();
+    let failed = 0;
     while (open) {
       let msg;
-      try { msg = await wv.evaluateJavaScript("__wait()", true); }
-      catch (e) { break; }
-      if (!msg) continue;
+      try { msg = await Promise.race([wv.evaluateJavaScript("__wait()", true), pause(6000).then(() => GONE)]); }
+      catch (e) { msg = GONE; }
+      if (!open) break;
+      if (msg === GONE) {
+        if (++failed > 5) break;   // it keeps failing: stop rather than loop
+        await redraw();
+        continue;
+      }
+      failed = 0;
+      if (!msg) continue;   // "still here"
       let m;
       try { m = JSON.parse(msg); } catch (e) { console.error(e); continue; }
       if (m.type === "save") {

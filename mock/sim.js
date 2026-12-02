@@ -243,6 +243,7 @@ function makeWebView(s) {
       const iframe = document.createElement("iframe");
       iframe.className = "app-frame";
       iframe.title = "Envelope Budget";
+      if (s.iframe) s.iframe.remove();   // drawn again: replace the old page
       s.iframe = iframe;
       const loaded = new Promise(r => iframe.addEventListener("load", r, { once: true }));
       iframe.srcdoc = doc;

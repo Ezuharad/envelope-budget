@@ -15,6 +15,9 @@ export function envHTML() {
   const nav = title("Envelopes", `<button class="link bold" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>`);
   if (!rows.length) return nav + `<div class="empty">${I.env}<b>No envelopes yet</b>Create one for each thing you budget for, like groceries or rent.<br><button class="pill" data-act="add">Create Envelope</button></div>`;
   const sp = barsSpent();
+  // Every amount gets the width of the longest one, so all the bars line up
+  // whatever the numbers (digits are all 1ch wide: tabular figures).
+  const amtWidth = Math.max(...rows.map(r => fmt(sp ? r.spent : r.left).length));
   return nav + `
       <section class="hero">
         <div class="hero-label">${sp ? "Spent" : "Left to spend"}</div>
@@ -22,7 +25,7 @@ export function envHTML() {
         <div class="hero-sub">of ${fmt(tb)} · ${MONTHS[m]}</div>
         ${meter(ts, tb, totalTone(rows))}
       </section>
-      <div class="list" id="envList">${rows.map(({ e, budget, spent, left }, i) => `
+      <div class="list" id="envList" style="--amt:${amtWidth}ch">${rows.map(({ e, budget, spent, left }, i) => `
         <div class="row env" data-act="env" data-id="${e.id}" style="animation-delay:-${(i % 3) * 0.08}s">
           <button class="del" data-act="del" data-id="${e.id}" aria-label="Delete ${esc(e.name)}"><span></span></button>
           <div class="main">
