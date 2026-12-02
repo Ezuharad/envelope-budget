@@ -59,3 +59,19 @@ test("shared rules: give the app's and widget's answers", () => {
   assert.equal(r.barFrac(5, 0, true), 1);
   assert.ok(r.needsLogin("ITEM_LOGIN_REQUIRED") && !r.needsLogin("RATE_LIMIT"));
 });
+
+test("shared rules: envelopes that don't track pace are never orange, alone or in totals", () => {
+  const cjs = esbuild.buildSync({ entryPoints: [path.join(SRC_DIR, "shared", "rules.js")], bundle: true, format: "cjs", write: false }).outputFiles[0].text;
+  const m = { exports: {} };
+  new Function("module", "exports", cjs)(m, m.exports);
+  const { tone, totalTone, paced } = m.exports, FUTURE = [2999, 0];
+  assert.ok(paced({ id: "a" }) && paced({ id: "a", pace: true }) && !paced({ id: "a", pace: false }));
+  assert.equal(tone(0, 1000, ...FUTURE), "orange");                // all spent before the month starts: ahead of pace
+  assert.equal(tone(0, 1000, ...FUTURE, false), "green");          // …unless it doesn't track pace
+  assert.equal(tone(-1, 1000, ...FUTURE, false), "red");           // over budget is still red
+  const rent = { e: { id: "r", pace: false }, budget: 1000, spent: 1000 }, food = { e: { id: "f" }, budget: 500, spent: 0 };
+  assert.equal(totalTone([rent, food], ...FUTURE), "green", "rent paid up front doesn't make the total orange");
+  assert.equal(totalTone([rent, { ...food, spent: 100 }], ...FUTURE), "orange", "the paced envelopes still can");
+  assert.equal(totalTone([{ ...rent, spent: 1200 }, { ...food, spent: 400 }], ...FUTURE), "red", "over in total is red");
+  assert.equal(totalTone([{ ...rent, spent: 400 }, { ...food, spent: 600 }], ...FUTURE), "orange", "paced ones over (total not) is orange");
+});

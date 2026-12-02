@@ -48,7 +48,7 @@ export function mountAbout(sheet) {
 function confirmUpdate(show) {
   const f = upd.found;
   const { sheet, close } = openSheet(`
-      <div class="as-group"><div class="as-msg"><b>Update to Gudget ${esc(f.version)}?</b>Build ${esc(f.build)} · ${esc(f.hash)}. Your data stays as it is.</div>
+      <div class="as-group"><div class="as-msg"><b>Update to Gudget ${esc(f.version)}?</b>Build ${esc(f.build)} · ${esc(f.hash)}</div>
       <button class="as-btn" id="yes">Update</button></div>
       <button class="as-btn cancel" id="no">Cancel</button>`, "as");
   $("#no", sheet).onclick = close;

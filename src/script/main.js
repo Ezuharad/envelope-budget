@@ -94,9 +94,18 @@ if (config.runsInWidget || WIDGET_PREVIEW) {
   // The page hands us messages by calling the `completion` callback of a
   // pending evaluateJavaScript call; we immediately wait for the next one.
   (async () => {
-    // Give the web view time to appear before starting the save listener;
-    // starting it immediately left the screen black.
-    await new Promise(r => Timer.schedule(800, false, () => r(null)));
+    // Start listening only once the page is on screen: starting while it was
+    // still appearing left the screen black (and a fixed wait wasn't always
+    // long enough, e.g. when opened from the widget). Asking without waiting
+    // for an answer (false) is safe at any time.
+    const pause = ms => new Promise(r => Timer.schedule(ms, false, () => r(null)));
+    await pause(800);
+    for (let i = 0; i < 60 && open; i++) {   // up to ~15 s more, then start anyway
+      let painted = false;
+      try { painted = await wv.evaluateJavaScript("window.__painted === true", false); } catch (e) {}
+      if (painted) break;
+      await pause(250);
+    }
     while (open) {
       let msg;
       try { msg = await wv.evaluateJavaScript("__wait()", true); }

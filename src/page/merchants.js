@@ -94,8 +94,7 @@ function ruleSheet(k, onSaved) {
       <div class="form-title">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}" class="${e.id === envId ? "on" : ""}">${dot(e)}<span>${esc(e.name)}</span><i class="tick">${I.tick}</i></button>`).join("")}</div>`
       : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}
-      <div class="group pickenv" style="margin-top:10px"><button data-env="trash" class="${envId === "trash" ? "on" : ""}"><i class="trash-ico">${I.trash}</i><span>Trash</span><i class="tick">${I.tick}</i></button></div>
-      ${editing ? `<button class="danger-btn" id="forget" style="margin-top:14px">Delete Merchant</button>` : ""}`);
+      <div class="group pickenv" style="margin-top:10px"><button data-env="trash" class="${envId === "trash" ? "on" : ""}"><i class="trash-ico">${I.trash}</i><span>Trash</span><i class="tick">${I.tick}</i></button></div>`);
   const mn = $("#mn", sheet), ok = $("#ok", sheet);
   const valid = () => mn.value.trim() && (envId === "trash" || (envId && envById(envId) && !envById(envId).deleted));
   const check = () => { ok.disabled = !valid(); };
@@ -121,5 +120,4 @@ function ruleSheet(k, onSaved) {
     save(); close(); render(); if (onSaved) onSaved();
     toast(`${name} → ${toTrash ? "Trash" : envById(envId).name}${waiting.length ? ` (${waiting.length} ${toTrash ? "moved" : "sorted"})` : ""}`);
   };
-  if (editing) $("#forget", sheet).onclick = () => { close(); forgetRule(k); };
 }

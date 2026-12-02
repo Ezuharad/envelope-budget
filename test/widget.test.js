@@ -68,6 +68,32 @@ test("widget uses the same numbers as the app, including moves", async () => {
   assert.ok(t.includes(fmt(leftG)), `Groceries shows ${fmt(leftG)}`);
 });
 
+test("widget: an envelope that doesn't track pace isn't orange", async () => {
+  const data = makeData();
+  data.expenses = [{ id: "a", env: "r", cents: 140000, title: "Rent", note: "", ts: ts(1) }];
+  const amountColor = async d => find(await buildWidget({ data: d, family: "large" }), n => n.k === "text" && n.t === "$0.00").textColor.hex;
+  assert.equal(await amountColor(data), "#FF9500", "orange: all of it spent on the 1st");
+  data.envelopes.find(e => e.id === "r").pace = false;
+  assert.equal(await amountColor(data), "#34C759", "green once it doesn't track pace");
+});
+
+test("widget bars: the filled part and a fixed gap add up to the track exactly (no stretchy spacer)", async () => {
+  const data = makeData();
+  for (const spent of [[], [{ id: "a", env: "g", cents: 15000, title: "x", note: "", ts: ts(2) }]]) {
+    data.expenses = spent;
+    const w = await buildWidget({ data, family: "large" });
+    const tracks = [];
+    (function walk(n) { if (n.k === "stack" && n.size && n.size.height === 6) { tracks.push(n); return; } (n.kids || []).forEach(walk); })(w);   // not into the filled part
+    assert.ok(tracks.length > 1);
+    for (const t of tracks) {
+      assert.ok(!t.kids.some(k => k.k === "spacer" && k.l == null), "no stretchy spacer in a bar");
+      const filled = t.kids.filter(k => k.k === "stack").reduce((a, k) => a + k.size.width, 0);
+      const gap = t.kids.filter(k => k.k === "spacer").reduce((a, k) => a + k.l, 0);
+      assert.equal(filled + gap, t.size.width);
+    }
+  }
+});
+
 test("widget bars start full and shrink; colors follow pace", async () => {
   const data = makeData();
   data.expenses = [];                                  // nothing spent yet

@@ -15,7 +15,10 @@ const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Sett
 // Large title at the top of each tab, with the Settings gear (and anything
 // else given, like Done) on the same line.
 export const title = (name, extra = "") => `<div class="title-row"><h1 class="large">${name}</h1><span class="title-acts">${extra}${gearBtn()}</span></div>`;
-export const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, only: new Set(), expView: null, archQuery: "" };
+// only: the History chart filter (envelope ids picked; empty = all), or null
+// for the month's default (see pickedNow in charts.js).
+/** @type {{ tab: string, edit: boolean, hist: { y: number, m: number }, histView: string, calDay: any, areaSel: any, only: Set<string> | null, expView: string | null, archQuery: string }} */
+export const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, only: null, expView: null, archQuery: "" };
 export const view = $("#view");
 
 // Open sheets that show app data refresh themselves after every change.

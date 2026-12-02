@@ -13,7 +13,14 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const MOCK_DIR = __dirname;
-const { bundle, SRC_DIR } = require("../scripts/build");
+const SCRIPTS_DIR = path.join(ROOT, "scripts");
+// The build script, loaded fresh each time so edits to scripts/ take effect
+// without restarting this server.
+function freshBuild() {
+  for (const k of Object.keys(require.cache)) if (k.startsWith(SCRIPTS_DIR + path.sep)) delete require.cache[k];
+  return require("../scripts/build");
+}
+const SRC_DIR = path.join(ROOT, "src");
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4173;   // 0 = any free port
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -39,7 +46,7 @@ const server = http.createServer((req, res) => {
   // build error (with its file and line) comes back as status 500.
   if (p === "/app.js" || p === "/app-maps.json") {
     let b;
-    try { b = bundle({ sourcemap: true }); } catch (e) { return send(res, 500, e.message); }
+    try { b = freshBuild().bundle({ sourcemap: true }); } catch (e) { return send(res, 500, e.message); }
     return p === "/app.js" ? send(res, 200, b.code, TYPES[".js"])
       : send(res, 200, JSON.stringify({ script: b.map, page: b.page.map }), TYPES[".json"]);
   }
@@ -69,6 +76,7 @@ function changed(kind) {
   }, 150);
 }
 fs.watch(SRC_DIR, { recursive: true }, (ev, f) => { if (f && !path.basename(f).startsWith(".")) changed("script"); });
+fs.watch(SCRIPTS_DIR, (ev, f) => { if (f && f.endsWith(".js")) changed("script"); });
 fs.watch(MOCK_DIR, (ev, f) => { if (f && f !== "server.js" && !f.startsWith(".")) changed("mock"); });
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000);
 

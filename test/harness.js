@@ -200,7 +200,8 @@ function widgetToHTML(w, family, screenWidth = 375) {
       return `<span style="font-size:${n.font.size}px;font-weight:${n.font.weight || 400};color:${color(n.textColor)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:none;max-width:100%">${n.t}</span>`;
     }
     if (n.k === "image") { const z = n.imageSize || { width: 20, height: 20 }; return `<div class="image" data-symbol="${n.img.symbol}" style="flex:none;width:${z.width}px;height:${z.height}px;background:${color(n.tintColor)}"></div>`; }
-    if (n.k === "spacer") return n.l == null ? `<div style="flex:1 1 0"></div>` : `<div style="flex:none;width:${n.l}px;height:${n.l}px"></div>`;
+    // A spacer's length is along its stack (like the mock's renderer), not a square.
+    if (n.k === "spacer") return n.l == null ? `<div style="flex:1 1 0"></div>` : `<div style="flex:0 0 ${n.l}px;min-width:0;min-height:0"></div>`;
     const st = ["display:flex", `flex-direction:${n.dir === "v" ? "column" : "row"}`,
       `align-items:${n.dir === "v" ? "flex-start" : "center"}`];
     if (n.size) {

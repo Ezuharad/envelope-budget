@@ -1,7 +1,7 @@
 // Home Screen: small / medium / large. Lock Screen: inline / circular /
 // rectangular. Long-press the widget → Edit Widget → Parameter: type an
 // envelope's name to show just that envelope; leave it empty for all of them.
-import { MONTHS, barFrac, money, monthBudget, needsLogin, showsSpent, tone } from "../shared/rules.js";
+import { MONTHS, barFrac, money, monthBudget, needsLogin, paced, showsSpent, tone, totalTone } from "../shared/rules.js";
 import { CURRENCY } from "./config.js";
 
 const PALETTE = {
@@ -18,7 +18,7 @@ const WC = {
 };
 // Money, colours and budgets follow the app's rules (shared.js).
 const wFmt = (c, whole) => money(c, whole, CURRENCY);
-const wTone = (left, budget) => WC[tone(left, budget)];
+const wTone = (left, budget, tracksPace = true) => WC[tone(left, budget, undefined, undefined, tracksPace)];
 const wEnvColor = e => { const p = PALETTE[e.color] || PALETTE.gray; return dyn(p[0], p[1]); };
 
 // This month's numbers, using the same rules as the app.
@@ -56,11 +56,14 @@ function wMeter(parent, width, frac, color, over) {
   track.size = new Size(width, 6); track.cornerRadius = 3;
   track.backgroundColor = over ? new Color("#FF3B30", 0.28) : WC.fill;
   const f = Math.max(0, Math.min(1, frac));
-  if (f > 0) {
+  const barW = f > 0 ? Math.min(width, Math.max(6, Math.round(width * f))) : 0;
+  if (barW) {
     const bar = track.addStack();
-    bar.size = new Size(Math.max(6, Math.round(width * f)), 6); bar.cornerRadius = 3; bar.backgroundColor = color;
+    bar.size = new Size(barW, 6); bar.cornerRadius = 3; bar.backgroundColor = color;
   }
-  track.addSpacer();
+  // The rest of the track, as a fixed gap: a stretchy spacer has a minimum
+  // width on iOS, which squeezed a full bar short of the end.
+  if (width - barW > 0) track.addSpacer(width - barW);
 }
 // How full a bar is: the share of the budget still left (bars start full and
 // shrink), or spent if Settings says so. Same as the app's meter().
@@ -118,17 +121,17 @@ function wCaption(parent, caption, width, s, short) {
 // "Left to spend" block (or one envelope's version of it).
 /**
  * @param {WidgetStack | ListWidget} parent
- * @param {{ caption: string, short?: string, left: number, budget: number, spent: number, sub?: string | null,
+ * @param {{ caption: string, short?: string, left: number, budget: number, spent: number, t: "red" | "orange" | "green", sub?: string | null,
  *   width: number, big: number, s: ReturnType<typeof monthSummary> }} o
  */
-function wHeader(parent, { caption, short, left, budget, spent, sub, width, big, s }) {
+function wHeader(parent, { caption, short, left, budget, spent, t, sub, width, big, s }) {
   wCaption(parent, caption, width, s, short);
   parent.addSpacer(1);
   // In "spent" mode the big number is what's been spent (red once over budget).
   wFit(parent, wFmt(wSpentBars ? spent : left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
   if (sub) wText(parent, sub, 12, WC.sec);
   parent.addSpacer(6);
-  wMeter(parent, width, wFrac(spent, budget), wTone(left, budget), spent > budget);
+  wMeter(parent, width, wFrac(spent, budget), WC[t], spent > budget);
 }
 
 // Rough width of an amount in points, so names can be given whatever is left
@@ -144,8 +147,9 @@ function wEnvRow(parent, r, width, withMeter, whole) {
   const nm = line.addStack(); nm.size = new Size(Math.max(30, width - 15 - 6 - wAmtW(amt, 13)), 0);
   wText(nm, r.e.name, 13, WC.label, "semibold"); nm.addSpacer();
   line.addSpacer(); line.addSpacer(6);
-  wText(line, amt, 13, wTone(r.left, r.budget), "semibold");
-  if (withMeter) { col.addSpacer(3); wMeter(col, width, wFrac(r.spent, r.budget), wTone(r.left, r.budget), r.spent > r.budget); }
+  const color = wTone(r.left, r.budget, paced(r.e));
+  wText(line, amt, 13, color, "semibold");
+  if (withMeter) { col.addSpacer(3); wMeter(col, width, wFrac(r.spent, r.budget), color, r.spent > r.budget); }
 }
 
 function wExpRow(parent, x, width) {
@@ -183,10 +187,11 @@ export function buildWidget(d, family, param) {
   wSpentBars = showsSpent(d);
   const want = (param || "").trim().toLowerCase();
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
+  const t = one ? tone(one.left, one.budget, undefined, undefined, paced(one.e)) : totalTone(s.rows);
   const subject = one
-    ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent }
-    : wSpentBars ? { caption: "Spent", short: "Spent", left: s.left, budget: s.budget, spent: s.spent }
-    : { caption: "Left to spend", short: "Left", left: s.left, budget: s.budget, spent: s.spent };
+    ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent, t }
+    : wSpentBars ? { caption: "Spent", short: "Spent", left: s.left, budget: s.budget, spent: s.spent, t }
+    : { caption: "Left to spend", short: "Left", left: s.left, budget: s.budget, spent: s.spent, t };
 
   // ---- Lock Screen
   if (family === "accessoryInline") {

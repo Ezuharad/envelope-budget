@@ -1,9 +1,10 @@
 // History's charts: Line (burn-down), Calendar and Breakdown.
 // Draws a burn-down chart into `box`. rem[d] is what's left at the end of
 // day d (rem[0] = start of month). `bands` are optional colored stacks, each
-// with a `bottom` and `top` array. onDay(d) is called while scrubbing, and
-// onDay(null) when the finger lifts.
-import { MONTHS } from "../shared/rules.js";
+// with a `bottom` and `top` array. `upfront` is the part of the budget that
+// doesn't track pace: the even-pace line counts it as due on day 1. onDay(d)
+// is called while scrubbing, and onDay(null) when the finger lifts.
+import { MONTHS, paced } from "../shared/rules.js";
 import { merchantKey } from "./bank.js";
 import { data } from "./data.js";
 import { $, daysIn, esc, fmt, isCur } from "./helpers.js";
@@ -12,7 +13,7 @@ import { budgetFor, col, dot, envelopesForMonth, expensesFor } from "./model.js"
 import { state } from "./render.js";
 import { expRow } from "./rows.js";
 
-function drawChart(box, { y, m, budget, rem, bands = [], color, onDay }) {
+function drawChart(box, { y, m, budget, rem, bands = [], color, onDay, upfront = 0 }) {
   const W = box.clientWidth || 315, H = 190;
   const days = daysIn(y, m), last = rem.length - 1;
   const tops = bands.length ? bands[bands.length - 1].top : [];
@@ -46,17 +47,20 @@ function drawChart(box, { y, m, budget, rem, bands = [], color, onDay }) {
   for (const d of [1, 8, 15, 22, days]) s += `<text class="c-lbl" x="${f(X(d))}" y="${H - 6}" text-anchor="middle">${d}</text>`;
   for (const b of bands)
     s += `<polygon class="c-band" style="fill:${b.color}" points="${line(b.top).join(" ")} ${line(b.bottom).reverse().join(" ")}"/>`;
-  s += `<line class="c-ideal" x1="${f(X(0))}" y1="${f(Y(budget))}" x2="${f(X(days))}" y2="${f(Y(0))}"/>`;
+  if (upfront > 0) s += `<polyline class="c-ideal" points="${f(X(0))},${f(Y(budget))} ${f(X(1))},${f(Y((budget - upfront) * (1 - 1 / days)))} ${f(X(days))},${f(Y(0))}"/>`;
+  else s += `<line class="c-ideal" x1="${f(X(0))}" y1="${f(Y(budget))}" x2="${f(X(days))}" y2="${f(Y(0))}"/>`;
   const pts = line(rem).join(" ");
   if (!bands.length) s += `<polygon class="c-area" points="${f(X(0))},${f(Y(0))} ${pts} ${f(X(last))},${f(Y(0))}"/>`;
   s += `<polyline class="c-line" points="${pts}"/>`;
-  s += `<g id="scrub" style="display:none"><line class="c-scrub" id="sl" y1="${T}" y2="${T + ph}"/><circle class="c-dot" id="sd" r="5"/></g>`;
+  // While scrubbing, the days after the finger (not counted in the readout)
+  // are dimmed.
+  s += `<g id="scrub" style="display:none"><rect class="c-dim" id="sdim" y="${T - 2}" height="${ph + 4}" x="${W - R}" width="0"/><line class="c-scrub" id="sl" y1="${T}" y2="${T + ph}"/><circle class="c-dot" id="sd" r="5"/></g>`;
   s += `<circle class="c-dot" id="end" r="4.5" cx="${f(X(last))}" cy="${f(Y(rem[last]))}"/>`;
   const neg = rem[last] < 0;
   box.innerHTML = `<svg class="${neg ? "neg" : ""}" style="--line:${color}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${s}</svg>`;
 
   onDay(null);
-  const svg = $("svg", box), g = $("#scrub", box), sl = $("#sl", box), sd = $("#sd", box), end = $("#end", box);
+  const svg = $("svg", box), g = $("#scrub", box), sl = $("#sl", box), sd = $("#sd", box), end = $("#end", box), dim = $("#sdim", box);
   const scrub = e => {
     const t = e.touches ? e.touches[0] : e;
     const x = t.clientX - svg.getBoundingClientRect().left;
@@ -64,6 +68,7 @@ function drawChart(box, { y, m, budget, rem, bands = [], color, onDay }) {
     g.style.display = ""; end.style.display = "none";
     sl.setAttribute("x1", X(d)); sl.setAttribute("x2", X(d));
     sd.setAttribute("cx", X(d)); sd.setAttribute("cy", Y(rem[d]));
+    dim.setAttribute("x", X(d)); dim.setAttribute("width", Math.max(0, W - R - X(d)));
     onDay(d);
     if (e.cancelable) e.preventDefault();
   };
@@ -94,6 +99,7 @@ function mountAllChart() {
   });
   const series = all.filter(s => shown(s.e.id));
   const budget = series.reduce((a, s) => a + budgetFor(s.e, y, m), 0);
+  const upfront = series.filter(s => !paced(s.e)).reduce((a, s) => a + budgetFor(s.e, y, m), 0);
   const rem = [];
   for (let d = 0; d <= last; d++) rem.push(budget - series.reduce((a, s) => a + s.cum[d], 0));
   let base = rem.slice();
@@ -105,7 +111,7 @@ function mountAllChart() {
   });
   const readout = $("#readout"), chips = $("#chips");
   drawChart(box, {
-    y, m, budget, rem, bands, color: "var(--label)",
+    y, m, budget, rem, bands, upfront, color: "var(--label)",
     onDay: d => {
       const k = d === null ? last : d;
       readout.innerHTML =
@@ -121,7 +127,15 @@ function mountAllChart() {
 // none picked, everything shows; tapping one shows only it; tapping more
 // adds them; tapping a picked one drops it (and with none left, everything
 // shows again).
-const shown = id => !state.only.size || state.only.has(id);
+//
+// Until a chip is tapped in a month (state.only is null), the envelopes that
+// track pace are picked, so ones paid all at once (like rent) start left out.
+export function pickedNow() {
+  if (state.only) return state.only;
+  const { y, m } = state.hist, envs = envelopesForMonth(y, m), p = envs.filter(paced);
+  return new Set(p.length && p.length < envs.length ? p.map(e => e.id) : []);
+}
+const shown = id => { const s = pickedNow(); return !s.size || s.has(id); };
 const legendRow = (e, cents) => {
   const off = !shown(e.id);
   return `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">

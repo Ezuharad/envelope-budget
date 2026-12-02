@@ -9,6 +9,8 @@ declare global {
     __wait: () => void;
     /** The Scriptable side's answer to a request (Plaid or update). */
     __reply: (reply: { id: number; ok: boolean; result?: any; error?: any }) => void;
+    /** Set once the page has been drawn on screen (see page/main.js). */
+    __painted?: boolean;
     /** Ends the pull-to-sync animation. */
     __ptrDone: () => void;
   }

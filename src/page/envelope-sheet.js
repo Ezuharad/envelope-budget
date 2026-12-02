@@ -1,6 +1,7 @@
 // Adding or editing an envelope, and deleting one.
 import { save } from "./bridge.js";
 import { CUR, data } from "./data.js";
+import { paced } from "../shared/rules.js";
 import { $, esc, parseCents, uid } from "./helpers.js";
 import { COLORS, active, envById, nextColor, setCurrentBudget } from "./model.js";
 import { render, state } from "./render.js";
@@ -17,6 +18,7 @@ export function envelopeSheet(id) {
         <label><span>Name</span><input id="nm" value="${env ? esc(env.name) : ""}" placeholder="Groceries" maxlength="40" autocomplete="off"></label>
         <label><span>Monthly budget</span><input id="bd" inputmode="decimal" value="${env ? (env.budget / 100).toFixed(2) : ""}" placeholder="${CUR}0.00" autocomplete="off"></label>
       </div>
+      <label class="toggle"><span>Track Pace</span><input type="checkbox" id="pace" ${!env || paced(env) ? "checked" : ""}><i></i></label>
       <div class="form-title">Color</div>
       <div class="form"><div class="swatches">${COLORS.map(c =>
       `<button class="swatch${c === color ? " on" : ""}" data-color="${c}" style="background:var(--c-${c})" aria-label="${c}"></button>`).join("")}</div></div>`);
@@ -33,9 +35,16 @@ export function envelopeSheet(id) {
   $("#cancel", sheet).onclick = close;
   ok.onclick = () => {
     if (!valid()) return;
-    const name = nm.value.trim(), budget = parseCents(bd.value);
-    if (env) { env.name = name; env.budget = budget; env.color = color; setCurrentBudget(env.id, budget); }
-    else { /** @type {import("../shared/types").Envelope} */ const e = { id: uid(), name, budget, color }; data.envelopes.push(e); setCurrentBudget(e.id, budget); }
+    const name = nm.value.trim(), budget = parseCents(bd.value), pace = $("#pace", sheet).checked;
+    if (env) {
+      env.name = name; env.budget = budget; env.color = color;
+      if (pace) delete env.pace; else env.pace = false;
+      setCurrentBudget(env.id, budget);
+    } else {
+      /** @type {import("../shared/types").Envelope} */
+      const e = { id: uid(), name, budget, color, ...(pace ? {} : { pace: false }) };
+      data.envelopes.push(e); setCurrentBudget(e.id, budget);
+    }
     save(); close(); render();
   };
 }

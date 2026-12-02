@@ -1,5 +1,5 @@
 // History tab (its charts are in charts.js).
-import { MONTHS, tone } from "../shared/rules.js";
+import { MONTHS, totalTone } from "../shared/rules.js";
 import { fmt, nowYM, sum } from "./helpers.js";
 import { I } from "./icons.js";
 import { budgetFor, envelopesForMonth, expensesFor } from "./model.js";
@@ -29,7 +29,7 @@ export function histHTML() {
         <div class="hero-label">Spent</div>
         <div class="hero-amt">${fmt(ts)}</div>
         <div class="hero-sub">of ${fmt(tb)} · ${fmt(Math.abs(tb - ts))} ${tb - ts < 0 ? "over" : "left"}</div>
-        ${meter(ts, tb, tone(tb - ts, tb, y, m))}
+        ${meter(ts, tb, totalTone(rows, y, m))}
       </section>
       ${seg}
       <div class="card" style="margin-top:10px">

@@ -28,10 +28,26 @@ export function paceFrac(y, m) {
   if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
   return y < ny || (y === ny && m < nm) ? 1 : 0;
 }
-// Red once over budget; orange while spending is ahead of an even pace.
-/** @type {(left: number, budget: number, y?: number, m?: number) => "red" | "orange" | "green"} */
-export const tone = (left, budget, y, m) => left < 0 ? "red"
-  : (budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
+// Envelopes track the even pace unless turned off (pace: false), for things
+// paid all at once like rent.
+/** @param {Envelope} e */
+export const paced = e => e.pace !== false;
+
+// Red once over budget; orange while spending is ahead of an even pace (never
+// for an envelope that doesn't track pace).
+/** @type {(left: number, budget: number, y?: number, m?: number, tracksPace?: boolean) => "red" | "orange" | "green"} */
+export const tone = (left, budget, y, m, tracksPace = true) => left < 0 ? "red"
+  : (tracksPace && budget > 0 && (budget - left) / budget > paceFrac(y, m) + 1e-9 ? "orange" : "green");
+
+// The colour for several envelopes together: red once they're over in total;
+// orange while the ones that track pace are, together, ahead of it.
+/** @param {{ e: Envelope, budget: number, spent: number }[]} rows @param {number} [y] @param {number} [m] */
+export function totalTone(rows, y, m) {
+  const sumOf = (list, k) => list.reduce((a, r) => a + r[k], 0);
+  if (sumOf(rows, "budget") - sumOf(rows, "spent") < 0) return "red";
+  const p = rows.filter(r => paced(r.e)), pb = sumOf(p, "budget");
+  return tone(pb - sumOf(p, "spent"), pb, y, m) === "green" ? "green" : "orange";
+}
 
 // Money moved into minus money moved out of envelope `id` in a month (moves
 // only change that month's budgets). skipId leaves one move out.

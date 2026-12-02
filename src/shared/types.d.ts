@@ -23,6 +23,8 @@ export interface Envelope {
   color?: Color;
   /** Deleted envelopes stay so old expenses keep their envelope. */
   deleted?: boolean;
+  /** false: doesn't track the even pace (never orange; due up front on the Line chart). Absent = tracks it. */
+  pace?: boolean;
 }
 
 export interface Expense {

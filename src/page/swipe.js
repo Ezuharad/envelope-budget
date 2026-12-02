@@ -39,7 +39,7 @@ export function removeRow(el, then) {
 }
 // Swiping right: the refund arrow turns as the row slides; past the far
 // point (when a payment app is set up) it becomes the app's request.
-const FAR = 0.66, REFUND_FULL = 0.38;
+const FAR = 0.66, REFUND_FULL = 0.38, PAY_MAX = 1.5;
 function swipeRightIcon(el, x) {
   const r = $(".swipe-right", el); if (!r) return;
   const w = Math.max(0, x), p = Math.min(1, w / -SW_OPEN), W = el.offsetWidth || 375;
@@ -47,7 +47,14 @@ function swipeRightIcon(el, x) {
   const far = two && w > W * FAR, full = two ? far || w > W * REFUND_FULL : w > W * 0.6;
   el.classList.toggle("far", far);
   r.style.setProperty("--wr", w + "px");
-  r.querySelectorAll(".sr > i > svg").forEach(svg => { svg.style.transform = `scale(${((0.55 + 0.45 * p) * (full ? 1.18 : 1)).toFixed(3)})`; });
+  const base = (0.55 + 0.45 * p) * (full ? 1.18 : 1);
+  // Past the far point the payment app's mark keeps growing with the slide,
+  // up to PAY_MAX times its size.
+  const grow = far ? 1 + (PAY_MAX - 1) * Math.min(1, (w - W * FAR) / (W * (1 - FAR) * 0.8)) : 1;
+  r.querySelectorAll(".sr > i > svg").forEach(svg => {
+    const pay = svg.parentElement.classList.contains("sr-pay");
+    svg.style.transform = `scale(${(base * (pay ? grow : 1)).toFixed(3)})`;
+  });
   const rot = $(".rot", r); if (rot) rot.style.transform = `rotate(${(-150 * p).toFixed(1)}deg)`;
 }
 // What letting go (or tapping the uncovered button) does.

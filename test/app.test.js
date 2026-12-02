@@ -228,7 +228,7 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
   // Drag across the chart: the card must not change height.
   const res = await page.evaluate(async () => {
     const svg = document.querySelector("#chart svg"), r = svg.getBoundingClientRect(), card = document.querySelector(".card");
-    const heights = new Set(), texts = [];
+    const heights = new Set(), texts = [], dims = [];
     const fire = (type, x) => {
       const t = new Touch({ identifier: 1, target: svg, clientX: x, clientY: r.top + 60 });
       svg.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }));
@@ -238,10 +238,16 @@ test("history: burn-down has no envelope list; scrubbing doesn't change the layo
       fire("touchmove", x);
       heights.add(Math.round(card.getBoundingClientRect().height));
       texts.push(document.querySelector("#readout").textContent);
+      const dim = document.querySelector("#sdim"), sl = document.querySelector("#sl");
+      dims.push({ x: +dim.getAttribute("x"), w: +dim.getAttribute("width"), line: +sl.getAttribute("x1") });
     }
     fire("touchend", r.right);
-    return { heights: [...heights], texts };
+    return { heights: [...heights], texts, dims, right: +document.querySelector("#sdim").getAttribute("x") + +document.querySelector("#sdim").getAttribute("width") };
   });
+  // The days after the finger are dimmed: from the scrub line to the chart's right edge.
+  assert.ok(res.dims.every(d => Math.abs(d.x - d.line) < 0.01), "dimming starts at the finger");
+  assert.ok(res.dims.every(d => Math.abs(d.x + d.w - res.right) < 0.01), "…and runs to the right edge");
+  assert.ok(res.dims[0].w > res.dims[res.dims.length - 1].w, "less is dimmed further right");
   assert.equal(res.heights.length, 1, "card height stayed fixed");
   assert.ok(res.texts.every(t => !t.includes("−")), "no per-day change in the readout");
 }));
@@ -782,7 +788,13 @@ test("payments: pick an app in Settings; swiping far right makes a request link 
     const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
     const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t(x)], changedTouches: [t(x)] }));
     fire("touchstart", x0);
-    for (let i = 1; i <= 10; i++) { fire("touchmove", x0 + 300 * i / 10); await new Promise(r => setTimeout(r, 16)); }
+    const scales = [];
+    for (let i = 1; i <= 10; i++) {
+      fire("touchmove", x0 + 300 * i / 10); await new Promise(r => setTimeout(r, 16));
+      const m = (document.querySelector('.swipe[data-id="imp"] .sr-pay svg').style.transform.match(/scale\(([\d.]+)\)/) || [])[1];
+      if (document.querySelector('.swipe[data-id="imp"]').classList.contains("far")) scales.push(+m);
+    }
+    window.__scales = scales;
     await new Promise(r => setTimeout(r, 250));   // the colour fades from green
     window.__far = document.querySelector('.swipe[data-id="imp"]').classList.contains("far");
     window.__bg = getComputedStyle(document.querySelector('.swipe[data-id="imp"] .swipe-right')).backgroundColor;
@@ -790,6 +802,9 @@ test("payments: pick an app in Settings; swiping far right makes a request link 
   }, { sel, x0: r.x + 20, y });
   assert.equal(await page.evaluate(() => window.__far), true);
   assert.equal(await page.evaluate(() => window.__bg), "rgb(0, 140, 255)", "Venmo blue");
+  const scales = await page.evaluate(() => window.__scales);
+  assert.ok(scales.length >= 2 && scales[scales.length - 1] > scales[0], `the mark grows as the row slides further (${scales})`);
+  assert.ok(Math.max(...scales) <= 1.18 * 1.5 + 1e-9, "…up to a limit");
   await sleep(450);
   assert.match(await sheet().innerText(), /Venmo · @sam-lee/);
   await sheet().locator('[data-part="2"]').click();
@@ -910,3 +925,85 @@ test("software update: a newer build is offered, and installing replaces the scr
   assert.equal(ctx.files[SCRIPT_FILE], release("9.9.9", 99999, "new code").code);
   assert.equal(ctx.files["/docs/EnvelopeBudget/script-backup.js"], "// the script as installed");
 }, { release: release("9.9.9", 99999, "new code") }));
+
+// Track Pace (an envelope's edit sheet): off for things paid at once, like rent.
+const unpacedRent = () => { const d = makeData(); d.envelopes.find(e => e.id === "r").pace = false; return d; };
+
+test("track pace: an envelope that doesn't track pace isn't orange, and the Line chart's pace counts it up front", async () => {
+  let paced;
+  await withApp(async ({ page }) => {
+    paced = await page.$eval('#envList .env[data-id="r"] .amt', e => e.className);
+    await page.click('[data-act="tab"][data-id="hist"]');
+    await sleep(300);
+    assert.equal(await page.locator("#chart line.c-ideal").count(), 1, "a straight even-pace line");
+  });
+  assert.match(paced, /\borange\b/, "Rent, all paid on the 1st, is ahead of pace");
+  await withApp(async ({ page }) => {
+    assert.match(await page.$eval('#envList .env[data-id="r"] .amt', e => e.className), /\bgreen\b/);
+    await page.click('[data-act="tab"][data-id="hist"]');
+    await sleep(300);
+    await page.click('#chips [data-act="legend"][data-id="r"]');   // Rent starts left out; put it back
+    await sleep(200);
+    assert.equal(await page.locator("#chart polyline.c-ideal").count(), 1, "the pace line drops by Rent's budget on day 1");
+  }, { data: unpacedRent() });
+});
+
+test("track pace: the switch in the edit sheet turns it off and on", () => withApp(async ({ page, sheet, saved }) => {
+  const edit = async () => {
+    await touch(page, '#envList .env[data-id="r"]', [[100, 300]], 600);   // hold to rearrange
+    await sleep(500);
+    await page.$eval('#envList .env[data-id="r"] .main', e => e.click());
+    await sleep(450);
+  };
+  await edit();
+  assert.equal(await sheet().locator("#pace").isChecked(), true, "on by default");
+  await sheet().locator("label.toggle").click();
+  await sheet().locator("#ok").click();
+  await sleep(450);
+  assert.equal((await saved()).envelopes.find(e => e.id === "r").pace, false);
+  assert.match(await page.$eval('#envList .env[data-id="r"] .amt', e => e.className), /\bgreen\b/);
+  await page.click('[data-act="edit"]');   // Done
+  await sleep(300);
+  await edit();
+  assert.equal(await sheet().locator("#pace").isChecked(), false);
+  await sheet().locator("label.toggle").click();
+  await sheet().locator("#ok").click();
+  await sleep(450);
+  assert.ok(!("pace" in (await saved()).envelopes.find(e => e.id === "r")), "back on: the field is removed");
+}));
+
+test("merchants: a merchant's sheet has no Delete button (swipe left deletes)", () => withApp(async ({ page, sheet }) => {
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator("#rules").click();
+  await sleep(450);
+  await sheet().locator('.swipe[data-kind="rule"] .swipe-body').first().click();
+  await sleep(450);
+  assert.match(await sheet().innerText(), /Edit Merchant/);
+  assert.doesNotMatch(await sheet().innerText(), /Delete Merchant/);
+  assert.equal(await sheet().locator("#forget").count(), 0);
+}, { data: (() => { const d = makeData(); d.bank = { items: [], inbox: [], ignored: [], rules: { cafe: "f" }, ruleNames: { cafe: "Cafe" } }; return d; })() }));
+
+test("track pace: History's charts start with envelopes that don't track pace left out", () => withApp(async ({ page }) => {
+  const off = () => page.$$eval("#chips button.off", bs => bs.map(b => b.dataset.id));
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await sleep(300);
+  assert.deepEqual(await off(), ["r"], "Line: Rent starts unpicked");
+  assert.equal(await page.locator("#chart line.c-ideal").count(), 1, "a straight pace line without Rent");
+  for (const v of ["cal", "area"]) {
+    await page.click(`[data-act="hview"][data-id="${v}"]`);
+    await sleep(250);
+    assert.deepEqual(await off(), ["r"], `${v}: same filter`);
+  }
+  await page.click('[data-act="hview"][data-id="burn"]');
+  await sleep(250);
+  await page.click('#chips [data-act="legend"][data-id="r"]');   // picking Rent too = everything
+  await sleep(200);
+  assert.deepEqual(await off(), []);
+  assert.equal(await page.locator("#chart polyline.c-ideal").count(), 1, "with Rent, its budget is due on day 1");
+  await page.click('[data-act="prev"]');
+  await sleep(250);
+  await page.click('[data-act="next"]');
+  await sleep(250);
+  assert.deepEqual(await off(), ["r"], "a new month starts from the default again");
+}, { data: unpacedRent() }));

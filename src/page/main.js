@@ -48,3 +48,6 @@ initDrag();
 initSwipe();
 render();
 initBank();
+// Tell the Scriptable side the page is on screen (animation frames only run
+// once it's visible and drawn); it waits for this before talking to the page.
+requestAnimationFrame(() => requestAnimationFrame(() => { window.__painted = true; }));

@@ -1,7 +1,7 @@
 // Jiggle mode and what every tap does (data-act).
 import { connectBank, finishPending } from "./bank.js";
 import { bankSheet } from "./banks.js";
-import { mountBreakdown, mountCalendar, mountHist } from "./charts.js";
+import { mountBreakdown, mountCalendar, mountHist, pickedNow } from "./charts.js";
 import { data } from "./data.js";
 import { confirmDelete, envelopeSheet } from "./envelope-sheet.js";
 import { expenseSheet } from "./expense-sheet.js";
@@ -37,8 +37,8 @@ export const actions = {
   add: () => envelopeSheet(null),
   env: id => state.edit ? envelopeSheet(id) : expenseSheet(id),
   del: id => confirmDelete(id),
-  prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only.clear(); render(); }),
-  next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only.clear(); render(); }),
+  prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
+  next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
   hview: id => inPlace(() => { state.histView = id; state.calDay = state.areaSel = null; render(); }),
   area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
   calday: id => { const d = Number(id); state.calDay = state.calDay === d ? null : d; mountCalendar(); },
@@ -60,13 +60,14 @@ export const actions = {
   qclear: () => { state.archQuery = ""; render(); },
   moveedit: id => { const v = data.moves.find(e => e.id === id); if (v) expenseSheet(v.from, null, v); },
   legend: id => {
-    if (!state.only.size) state.only.add(id);
-    else if (state.only.has(id)) state.only.delete(id);
+    const only = state.only = new Set(pickedNow());   // from here on, the month's own choice
+    if (!only.size) only.add(id);
+    else if (only.has(id)) only.delete(id);
     else {
-      state.only.add(id);
+      only.add(id);
       // Every envelope picked is the same as none picked.
       const { y, m } = state.hist;
-      if (envelopesForMonth(y, m).every(e => state.only.has(e.id))) state.only.clear();
+      if (envelopesForMonth(y, m).every(e => only.has(e.id))) only.clear();
     }
     mountHist();
   },

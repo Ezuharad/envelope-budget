@@ -113,6 +113,7 @@ transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .c-grid{stroke:var(--sep);stroke-width:1}
 .c-zero{stroke:var(--red);stroke-width:1.2;opacity:.7}
 .c-lbl{fill:var(--sec);font-size:10px;font-family:-apple-system,system-ui,sans-serif}
+.c-dim{fill:var(--card);opacity:.65}
 .c-ideal{stroke:var(--sec);stroke-width:1.5;stroke-dasharray:4 4;fill:none;opacity:.7}
 .c-line{stroke:var(--line,var(--blue));stroke-width:2.5;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .c-area{fill:var(--line,var(--blue));opacity:.12}
