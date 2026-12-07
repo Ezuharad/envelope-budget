@@ -525,7 +525,11 @@ function renderWidget(w, spec, dark) {
       const tint = cssColor(n.tintColor, dark) || textColor, sym = (n.img && n.img.symbol) || "";
       d.style.cssText = `flex:none;width:${z.width}px;height:${z.height}px;color:${tint}`;
       d.title = sym;
-      d.innerHTML = /exclamationmark\.triangle/.test(sym)
+      d.innerHTML = /^wifi\.slash/.test(sym)
+        ? `<svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7.5a11.5 11.5 0 0 1 16 0M5 10.8a7.2 7.2 0 0 1 10 0M7.9 13.9a3 3 0 0 1 4.2 0M3 2.5l14 15"/></svg>`
+        : /^creditcard/.test(sym)
+        ? `<svg viewBox="0 0 20 20" width="100%" height="100%"><rect x="1" y="3.5" width="18" height="13" rx="2.2" fill="currentColor"/><path d="M1 7.2h18" stroke="${lock ? "#000" : dark ? "#1c1c1e" : "#fff"}" stroke-width="2.2"/></svg>`
+        : /exclamationmark\.triangle/.test(sym)
         ? `<svg viewBox="0 0 20 20" width="100%" height="100%"><path d="M10 1.8 19 17.6H1z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 7v5" stroke="${lock ? "#000" : dark ? "#1c1c1e" : "#fff"}" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14.9" r="1.15" fill="${lock ? "#000" : dark ? "#1c1c1e" : "#fff"}"/></svg>`
         : `<div style="width:100%;height:100%;border-radius:4px;background:currentColor;opacity:.4"></div>`;
       return d;
@@ -665,7 +669,9 @@ function addConnectedBank(d, { name, sortedHistory = false } = {}) {
   const day = n => { const t = simNow(); t.setDate(t.getDate() - n); return ymd(t); };
   d.bank = Object.assign({ items: [], inbox: [], ignored: [], rules: {}, ruleNames: {} }, d.bank || {});
   name = name || BANKS.slice(2).concat(BANKS).find(b => !d.bank.items.some(i => i.name === b)) || "Bank";
-  const it = plaid.createItem({ name, accounts: [{ name: "Credit Card", mask: String(4000 + Math.floor(Math.random() * 6000)), type: "credit" }], exchanged: true });
+  // The sample bank also has a checking account, so the Accounts tab shows cash too.
+  const it = plaid.createItem({ name, accounts: [{ name: "Credit Card", mask: String(4000 + Math.floor(Math.random() * 6000)), type: "credit" },
+    ...(sortedHistory ? [{ name: "Checking", mask: String(1000 + Math.floor(Math.random() * 3000)), type: "depository" }] : [])], exchanged: true });
   const acc = it.accounts[0];
   let cursor = "", lastSync = 0;
 
@@ -704,7 +710,7 @@ function addConnectedBank(d, { name, sortedHistory = false } = {}) {
   setKeychain(kc);
 
   d.bank.items.push({ item_id: it.id, name: it.name, since: monthStart, cursor,
-    accounts: { [acc.account_id]: { name: acc.name, mask: acc.mask, type: acc.type } }, lastSync, error: null });
+    accounts: Object.fromEntries(it.accounts.map(a => [a.account_id, { name: a.name, mask: a.mask, type: a.type }])), lastSync, error: null });
   return it;
 }
 

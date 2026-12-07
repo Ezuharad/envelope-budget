@@ -513,7 +513,7 @@ function withInbox() {
 }
 
 test("expenses: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Expenses tab", () => withApp(async ({ page }) => {
-  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Expenses"]);
+  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Expenses", "Accounts"]);
   assert.equal(await page.locator('[data-id="arch"] .badge').innerText(), "3");
   await page.click('[data-act="tab"][data-id="arch"]');
   // Opens on the Inbox when something's waiting.
@@ -528,13 +528,13 @@ test("expenses: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Exp
   assert.match(await page.locator("#archList").innerText(), /Trash is empty/);
 }, { data: withInbox(), keychain: KEYS }));
 
-test("expenses: rows show the envelope and date, with icons for imported, added by hand and pending", () => withApp(async ({ page }) => {
+test("expenses: rows show the envelope and date, with icons for imported and added by hand; pending is italic, no icon", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="arch"]');
   await page.click('[data-act="expview"][data-id="archive"]');
   const row = id => page.locator(`.swipe[data-id="${id}"] .swipe-body`);
   const icons = id => row(id).locator(".meta .mi").evaluateAll(e => e.map(x => x.getAttribute("aria-label")));
   assert.deepEqual(await icons("imp"), ["Imported"]);
-  assert.deepEqual(await icons("pend"), ["Imported", "Pending"]);
+  assert.deepEqual(await icons("pend"), ["Imported"]);
   const manual = withInbox().expenses.find(x => !x.plaidId && x.note);   // has a note, which no longer shows
   assert.deepEqual(await icons(manual.id), ["Added by hand"]);
   const d = new Date(manual.ts);
@@ -544,7 +544,8 @@ test("expenses: rows show the envelope and date, with icons for imported, added 
   assert.equal(await row("pend").locator(".amt").evaluate(e => getComputedStyle(e).fontStyle), "italic");
   assert.equal(await row("imp").locator(".amt").evaluate(e => getComputedStyle(e).fontStyle), "normal");
   await page.click('[data-act="expview"][data-id="inbox"]');
-  assert.deepEqual(await page.locator('.swipe[data-id="c1"] .meta .mi').evaluateAll(e => e.map(x => x.getAttribute("aria-label"))), ["Imported", "Pending"]);
+  assert.deepEqual(await page.locator('.swipe[data-id="c1"] .meta .mi').evaluateAll(e => e.map(x => x.getAttribute("aria-label"))), ["Imported"]);
+  assert.equal(await page.locator('.swipe[data-id="c1"] .amt').evaluate(e => getComputedStyle(e).fontStyle), "italic");
 }, { data: withInbox(), keychain: KEYS }));
 
 test("expenses: deleting goes to the Trash; restoring puts it back (and the bank may update it again)", () => withApp(async ({ page, saved }) => {
@@ -1073,6 +1074,22 @@ test("app: a page that's only slow to answer (just back from the background) isn
   await sleep(450);
   await page.locator('.layer [data-bars="spent"]').click();
   assert.equal((await saved()).settings.bars, "spent", "still saves");
+}));
+
+test("tabs: dragging along the tab bar switches tabs as the finger passes over them", () => withApp(async ({ page }) => {
+  const centre = async id => { const r = await page.locator(`[data-act="tab"][data-id="${id}"]`).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const [x0, y] = await centre("env"), [x1] = await centre("arch");
+  // Hold on Envelopes, slide to Expenses (passing History), lift there.
+  await page.evaluate(async ({ x0, x1, y }) => {
+    let el = document.elementFromPoint(x0, y);
+    const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t(x)], changedTouches: [t(x)] }));
+    fire("touchstart", x0);
+    for (let i = 1; i <= 8; i++) { fire("touchmove", x0 + (x1 - x0) * i / 8); await new Promise(r => setTimeout(r, 16)); }
+    fire("touchend", x1);
+  }, { x0, x1, y });
+  assert.equal(await page.locator('#tabbar .on').getAttribute("data-id"), "arch");
+  assert.equal(await page.locator("h1.large").first().innerText(), "Expenses");
 }));
 
 test("envelopes: the bars line up however long each amount is", async () => {

@@ -66,10 +66,13 @@ function createFakePlaid() {
         const p = pages[b.cursor || ""];
         return {
           added: p.added, modified: p.modified, removed: p.removed, next_cursor: p.next, has_more: false,
-          accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit" }],
+          accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: 412.3, available: 4587.7, limit: 5000 } }],
           transactions_update_status: "HISTORICAL_UPDATE_COMPLETE",
         };
       }
+      case "/accounts/get":
+        if (b.access_token !== "access-token") return { error_code: "INVALID_ACCESS_TOKEN", error_message: "bad token" };
+        return { accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: 99.5, available: 4900.5, limit: 5000 } }] };
       case "/item/remove": return {};
     }
     return { error_code: "UNKNOWN_ENDPOINT", error_message: path };

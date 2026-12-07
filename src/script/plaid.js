@@ -85,8 +85,13 @@ export const PLAID = {
   },
 
   // Pull everything new since each item's cursor. Only the fields the app
-  // uses are passed back to the page.
+  // uses are passed back to the page. Items with balancesOnly (importing
+  // turned off) only get their accounts and balances (/accounts/get, free),
+  // and their cursor stays where it is.
   async sync({ items }) {
+    const cents = v => typeof v === "number" ? Math.round(v * 100) : null;
+    const slimAcct = a => ({ account_id: a.account_id, name: a.name, mask: a.mask, type: a.type,
+      bal: { current: cents((a.balances || {}).current), available: cents((a.balances || {}).available), limit: cents((a.balances || {}).limit) } });
     const slim = t => ({
       id: t.transaction_id, account_id: t.account_id, cents: Math.round(t.amount * 100),
       date: t.authorized_date || t.date, merchant: t.merchant_name || t.name || "Transaction",
@@ -98,6 +103,11 @@ export const PLAID = {
     for (const it of items) {
       const token = this.get("token." + it.item_id);
       if (!token) { out.push({ item_id: it.item_id, error: { error_code: "NO_TOKEN", error_message: "This connection's key is missing on this phone. Reconnect it." } }); continue; }
+      if (it.balancesOnly) {
+        try { out.push({ item_id: it.item_id, balancesOnly: true, accounts: ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct) }); }
+        catch (e) { out.push({ item_id: it.item_id, error: { error_code: e.error_code || "UNKNOWN", error_message: e.display_message || e.error_message || String(e) } }); }
+        continue;
+      }
       let attempt = 0, fromStart = false;
       while (true) {
         let cursor = fromStart ? undefined : it.cursor || undefined;
@@ -111,7 +121,7 @@ export const PLAID = {
             res.added.push(...r.added.map(slim));
             res.modified.push(...r.modified.map(slim));
             res.removed.push(...r.removed.map(x => x.transaction_id));
-            res.accounts = (r.accounts || []).map(a => ({ account_id: a.account_id, name: a.name, mask: a.mask, type: a.type }));
+            res.accounts = (r.accounts || []).map(slimAcct);
             res.status = r.transactions_update_status;
             cursor = r.next_cursor; res.next_cursor = r.next_cursor;
             more = r.has_more;

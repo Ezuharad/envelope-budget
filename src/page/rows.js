@@ -1,7 +1,8 @@
 // Expense and move rows, with what's behind them when swiped.
 // Under a row's title: the envelope (colour and name), small icons for how
-// it got here (card = imported, pencil = added by hand, clock = pending; in
-// search results also a tray or can for the Inbox or Trash), then the date.
+// it got here (card = imported, pencil = added by hand; in search results
+// also a tray or can for the Inbox or Trash), then the date. Pending rows
+// are in italics (no icon).
 import { MONTHS } from "../shared/rules.js";
 import { esc, fmt } from "./helpers.js";
 import { I } from "./icons.js";
@@ -10,14 +11,13 @@ import { payCfg, payMark } from "./payments.js";
 
 const ico = (svg, label) => `<i class="mi" role="img" aria-label="${label}">${svg}</i>`;
 /**
- * @param {{ env?: import("../shared/types").Envelope | false | null, imported?: boolean, pending?: boolean, ts: number, where?: string }} row
+ * @param {{ env?: import("../shared/types").Envelope | false | null, imported?: boolean, ts: number, where?: string }} row
  */
-export function metaLine({ env, imported, pending, ts, where }) {
+export function metaLine({ env, imported, ts, where }) {
   const d = new Date(ts);
   return (env ? `${dot(env)}${esc(env.name)} · ` : "") +
     (where === "inbox" ? ico(I.inbox, "In Inbox") : where === "trash" ? ico(I.trash, "In Trash") : "") +
     (imported === undefined ? "" : imported ? ico(I.card, "Imported") : ico(I.pencil, "Added by hand")) +
-    (pending ? ico(I.clock, "Pending") : "") +
     `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 }
 // Behind a row's left edge (swipe right): a refund (expenses) and, very far,
@@ -46,7 +46,7 @@ export function expRow(x, withEnv, kind = "", where) {
   return `<div class="swipe" data-id="${x.id}"${trash ? ' data-kind="trash"' : ""}${acts ? ` data-right="${acts}"` : ""}>${front(acts, x.id)}${behind(kind, "expdel", x.id)}
       <div class="swipe-body${x.pending ? " pend" : ""}" data-act="${trash ? "trashitem" : "expedit"}" data-id="${x.id}">
         <div class="main"><div class="name" style="font-weight:400">${esc(x.title || (x.cents < 0 ? "Refund" : "Expense"))}</div>
-        <div class="meta">${metaLine({ env, imported: !!x.plaidId, pending: x.pending, ts: x.ts, where })}</div></div>
+        <div class="meta">${metaLine({ env, imported: !!x.plaidId, ts: x.ts, where })}</div></div>
         <div class="amt ${x.cents < 0 ? "green" : ""}">${x.cents < 0 ? "+" + fmt(-x.cents) : fmt(x.cents)}</div>
       </div></div>`;
 }

@@ -1,4 +1,5 @@
 // Jiggle mode and what every tap does (data-act).
+import { accountSheet } from "./accounts.js";
 import { connectBank, finishPending } from "./bank.js";
 import { bankSheet } from "./banks.js";
 import { mountBreakdown, mountCalendar, mountHist, pickedNow } from "./charts.js";
@@ -61,6 +62,8 @@ export const actions = {
   bankreconnect: id => connectBank(id),
   bankfinish: () => finishPending(),
   expview: id => inPlace(() => { state.expView = id; render(); }),
+  acctview: id => inPlace(() => { state.acctView = id; render(); }),
+  acct: id => accountSheet(id),
   sort: id => sortSheet(id),
   expedit: id => { const x = data.expenses.find(e => e.id === id); if (x) expenseSheet(x.env, x); },
   qclear: () => { state.archQuery = ""; render(); },
@@ -89,4 +92,27 @@ export function initTaps() {
     if (!el) { if (state.edit) setEdit(false); return; }
     actions[el.dataset.act] && actions[el.dataset.act](el.dataset.id, el);
   }, true);
+}
+
+// Dragging a finger along the tab bar switches tabs as it passes over them
+// (called once at start). Switching redraws the bar, so the listeners go on
+// the touched element itself: iOS keeps sending it the touch even once it's
+// gone from the page.
+export function initTabDrag() {
+  const bar = $("#tabbar");
+  bar.addEventListener("touchstart", e => {
+    const t = targetOf(e); if (!t.closest('[data-act="tab"]')) return;
+    let moved = false;
+    const under = x => [...bar.querySelectorAll('[data-act="tab"]')].find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right; });
+    const move = ev => {
+      const b = under(ev.touches[0].clientX);
+      if (b && b.dataset.id !== state.tab) { moved = true; actions.tab(b.dataset.id); }
+    };
+    const end = () => {
+      t.removeEventListener("touchmove", move); t.removeEventListener("touchend", end); t.removeEventListener("touchcancel", end);
+      if (moved) suppressTaps(Date.now() + 350);   // no tap on lifting the finger
+    };
+    t.addEventListener("touchmove", move, { passive: true });
+    t.addEventListener("touchend", end); t.addEventListener("touchcancel", end);
+  }, { passive: true });
 }

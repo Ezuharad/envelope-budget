@@ -53,11 +53,25 @@ export interface Move {
   ts: Timestamp;
 }
 
+/** An account's balances from Plaid, in cents (as of the bank's last update, a few times a day). */
+export interface AccountBalance {
+  /** Credit cards: what's owed. Bank accounts: the balance. */
+  current: Cents | null;
+  available: Cents | null;
+  /** Credit cards' credit limit. */
+  limit: Cents | null;
+}
+
 export interface Account {
   name: string;
   mask?: string;
   /** Plaid's account type: "credit", "depository", "loan", "investment", … */
   type?: string;
+  bal?: AccountBalance;
+  /** false = left out of the Accounts tab's totals (absent = counted). */
+  total?: boolean;
+  /** A name you gave it, shown instead of the bank's name for it. */
+  nick?: string;
 }
 
 export interface PlaidError {
@@ -125,6 +139,8 @@ export interface Settings {
   /** Absent = bars and amounts show what's left. */
   bars?: "spent" | "left";
   pay?: { use: PayApp | null; names: Partial<Record<PayApp, string>> };
+  /** Credit cards turn orange from this share of their limit, in percent; 0 = never. Absent = 30. */
+  cardWarn?: number;
 }
 
 export interface Data {
@@ -182,5 +198,7 @@ export interface SyncResult {
   removed: string[];
   accounts: ({ account_id: string } & Account)[];
   next_cursor: string;
+  /** Importing is off: only the accounts (with balances) came back. */
+  balancesOnly?: boolean;
   error?: PlaidError;
 }

@@ -19,6 +19,7 @@ import "./envelopes.js";
 import "./history.js";
 import "./rows.js";
 import "./expenses.js";
+import "./accounts.js";
 import { initSearchKeys } from "./search.js";
 import "./charts.js";
 
@@ -31,7 +32,7 @@ import "./merchants.js";
 import "./update.js";
 
 // Touch
-import { initTaps } from "./actions.js";
+import { initTabDrag, initTaps } from "./actions.js";
 import { initDrag } from "./drag.js";
 import { initSwipe } from "./swipe.js";
 import "./trash.js";
@@ -44,6 +45,7 @@ import "./envelope-sheet.js";
 initSearchKeys();
 initPullToRefresh();
 initTaps();
+initTabDrag();
 initDrag();
 initSwipe();
 render();

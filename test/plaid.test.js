@@ -161,12 +161,32 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(2500);
     assert.equal(await page.locator('[data-act="bankreconnect"]').count(), 0);
 
-    // Settings → Banks: the bank, with its accounts under it.
+    // Accounts tab: balances from the sync; a card's amount owed and limit.
+    d = await saved();
+    assert.deepEqual(d.bank.items[0].accounts.acc1.bal, { current: 41230, available: 458770, limit: 500000 });
+    await page.click('[data-act="tab"][data-id="acct"]');
+    await sleep(300);
+    assert.equal(await page.locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
+    assert.match(await page.locator(".acct-row").innerText(), /Mastercard[\s\S]*Lakeside Credit Union · \$5,000\.00 limit[\s\S]*\$412\.30/);
+    // Left out of the totals from its page, and given a nickname.
+    await page.click(".acct-row");
+    await sleep(450);
+    await sheet().locator("#nick").fill("Groceries Card");
+    assert.equal(await sheet().locator(".sheet-title").innerText(), "Groceries Card");
+    await sheet().locator(".toggle").click();
+    await sleep(300);
+    assert.equal((await saved()).bank.items[0].accounts.acc1.total, false);
+    await sheet().locator("#done").click();
+    await sleep(400);
+    assert.equal(await page.locator(".hero-amt").innerText(), "$0.00");
+    assert.match(await page.locator(".acct-row.out").innerText(), /Groceries Card[\s\S]*Not in totals/);
+
+    // Accounts → Banks: the bank, with its accounts under it.
     const openBanks = async () => {
-      await page.click('.title-row [data-act="settings"]');
-      await sleep(450);
-      await sheet().locator("#banks").click();
-      await sleep(450);
+      await page.click('[data-act="tab"][data-id="acct"]');
+      await sleep(300);
+      await page.click('[data-act="acctview"][data-id="banks"]');
+      await sleep(300);
     };
     const closeSheets = async () => {
       while (await page.locator(".layer:not(.closing)").count()) {
@@ -175,27 +195,32 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
       }
     };
     await openBanks();
-    assert.match(await sheet().locator(".bank-card").innerText(), /Lakeside Credit Union[\s\S]*Mastercard[\s\S]*Credit card ••1234/);
+    assert.match(await page.locator(".bank-card").innerText(), /Lakeside Credit Union[\s\S]*Groceries Card[\s\S]*Credit card ••1234/);
 
     // Its page: accounts, and importing can be turned off without disconnecting.
-    await sheet().locator(".bank-card .acct").click();
+    await page.locator(".bank-card .acct").click();
     await sleep(450);
-    assert.match(await sheet().innerText(), /Accounts[\s\S]*Mastercard/i);
+    assert.match(await sheet().innerText(), /Accounts[\s\S]*Groceries Card/i);
     await sheet().locator(".toggle").click();
     await sleep(300);
     d = await saved();
     assert.equal(d.bank.items[0].disabled, true);
-    assert.match(await page.locator(".layer .bank-card").innerText(), /Not importing/);
+    assert.match(await page.locator(".bank-card").innerText(), /Not importing/);
     const syncs = () => plaid.state.calls.filter(c => c === "/transactions/sync").length;
-    const n0 = syncs();
+    const balanceCalls = () => plaid.state.calls.filter(c => c === "/accounts/get").length;
+    const n0 = syncs(), b0 = balanceCalls();
     await closeSheets();
     await pullToSync(page);
-    assert.equal(syncs(), n0, "no sync while importing is off");
-    assert.equal(lastToast(), "Nothing to sync");
+    assert.equal(syncs(), n0, "no charges imported while importing is off");
+    assert.ok(balanceCalls() > b0, "but its balances still update");
+    assert.equal((await saved()).bank.items[0].accounts.acc1.bal.current, 9950);
+    assert.equal((await saved()).bank.items[0].accounts.acc1.total, false, "Count in Totals kept through a sync");
+    assert.equal((await saved()).bank.items[0].accounts.acc1.nick, "Groceries Card", "nickname kept through a sync");
+    assert.equal(lastToast(), "Up to date");
 
     // Back on, then disconnect from the bank's page (with confirmation).
     await openBanks();
-    await sheet().locator(".bank-card .conn").click();
+    await page.locator(".bank-card .conn").click();
     await sleep(450);
     await sheet().locator(".toggle").click();
     await sleep(600);
@@ -207,8 +232,9 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(500);
     d = await saved();
     assert.equal(d.bank.items.length, 0);
-    assert.match(await sheet().innerText(), /No banks connected/);
+    assert.match(await page.locator("#view").innerText(), /No banks connected/);
     await closeSheets();
+    await page.click('[data-act="tab"][data-id="arch"]');
     await page.click('[data-act="expview"][data-id="inbox"]');
     assert.equal(await page.locator(".empty b").innerText(), "Connect your card");
 

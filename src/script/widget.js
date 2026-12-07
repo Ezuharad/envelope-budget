@@ -1,7 +1,7 @@
 // Home Screen: small / medium / large. Lock Screen: inline / circular /
 // rectangular. Long-press the widget → Edit Widget → Parameter: type an
 // envelope's name to show just that envelope; leave it empty for all of them.
-import { MONTHS, barFrac, money, monthBudget, needsLogin, paced, showsSpent, tone, totalTone } from "../shared/rules.js";
+import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsSpent, signInNeeded, tone, totalTone } from "../shared/rules.js";
 import { CURRENCY } from "./config.js";
 
 const PALETTE = {
@@ -40,7 +40,9 @@ function monthSummary(d) {
     days: daysLeft === 1 ? "Last day" : `${daysLeft} days left`,
     toSort: (bank.inbox || []).length,
     // A bank that needs signing in again.
-    signIn: (bank.items || []).some(it => !it.disabled && it.error && needsLogin(it.error.error_code)),
+    signIn: signInNeeded(d),
+    // A credit card at or past its warning level (Settings).
+    card: cardAlert(d),
   };
 }
 
@@ -70,16 +72,20 @@ function wMeter(parent, width, frac, color, over) {
 let wSpentBars = false;
 const wFrac = (spent, budget) => barFrac(spent, budget, wSpentBars);
 
-// Red count of charges waiting in the Inbox, like an app badge. A fixed-size
-// stack centres its content by itself; stretchy spacers around the number
-// (each with a minimum width on iOS) squeezed it out, leaving an empty dot.
-const wBadgeW = n => Math.max(17, String(n > 99 ? "99+" : n).length * 7 + 8);
+// Red count of charges waiting in the Inbox, like an app badge. Only its
+// height is fixed: it's as wide as the number plus equal padding on both
+// sides, so the number is centred. (Stretchy spacers around it, each with a
+// minimum width on iOS, squeezed it out of a fixed-width dot.)
+// wBadgeW is its width, estimated on the wide side, for laying out the row.
+const wBadgeLabel = n => n > 99 ? "99+" : String(n);
+const wBadgePad = n => n < 10 ? 5 : 6;
+const wBadgeW = n => Math.max(17, Math.ceil(wTextW(wBadgeLabel(n), 11, "semibold")) + 2 * wBadgePad(n));
 function wBadge(parent, n) {
   const b = parent.addStack();
-  b.size = new Size(wBadgeW(n), 17); b.cornerRadius = 8.5; b.backgroundColor = new Color("#FF3B30");
-  b.centerAlignContent();
-  const t = b.addText(n > 99 ? "99+" : String(n));
-  t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
+  b.size = new Size(0, 17); b.cornerRadius = 8.5; b.backgroundColor = new Color("#FF3B30");
+  b.centerAlignContent(); b.setPadding(0, wBadgePad(n), 0, wBadgePad(n));
+  const t = b.addText(wBadgeLabel(n));
+  t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1;
 }
 // Rough width of text in points (SF Pro): narrow spaces and punctuation,
 // wide capitals; bold is a little wider. Errs on the wide side.
@@ -99,24 +105,32 @@ function wFit(parent, str, room, size, min, color, weight) {
   return wText(parent, str, sz, color, weight);
 }
 
-// Caption row: the caption, then a warning if a bank needs signing in again
-// and the Inbox count. With both showing on a narrow widget, "Left to
-// spend" becomes "Left" rather than tiny text.
+// Alerts at the end of the caption row: a bank needs signing in again (a
+// broken Wi-Fi symbol), a credit card is at its warning level (a card), and
+// the Inbox count.
+const W_ALERTS = [["signIn", "wifi.slash", "⚠︎"], ["card", "creditcard.fill", "▭"]];
+const wAlertsW = s => W_ALERTS.filter(([k]) => s[k]).length * 18 + (s.toSort ? wBadgeW(s.toSort) + 4 : 0);
+function wAlerts(row, s) {
+  const icons = W_ALERTS.filter(([k]) => s[k]);
+  icons.forEach(([, sym, fallback], i) => {
+    try {
+      const img = row.addImage(SFSymbol.named(sym).image);
+      img.imageSize = new Size(14, 14); img.tintColor = WC.orange;
+    } catch (e) { wText(row, fallback, 12, WC.orange, "semibold"); }
+    if (i < icons.length - 1 || s.toSort) row.addSpacer(4);
+  });
+  if (s.toSort) wBadge(row, s.toSort);
+}
+// Caption row: the caption, then the alerts. When they crowd a narrow
+// widget, "Left to spend" becomes "Left" rather than tiny text.
 function wCaption(parent, caption, width, s, short) {
   const row = parent.addStack(); row.centerAlignContent(); row.size = new Size(width, 0);
-  const extra = (s.signIn ? 18 : 0) + (s.toSort ? wBadgeW(s.toSort) + 4 : 0), room = width - extra - 4;
+  const room = width - wAlertsW(s) - 4;
   let text = caption.toUpperCase();
   if (short && wFitSize(text, room, 11, "semibold") < 9.5) text = short.toUpperCase();
   wFit(row, text, room, 11, 9.5, WC.sec, "semibold");
   row.addSpacer();
-  if (s.signIn) {
-    try {
-      const img = row.addImage(SFSymbol.named("exclamationmark.triangle.fill").image);
-      img.imageSize = new Size(14, 14); img.tintColor = WC.orange;
-    } catch (e) { wText(row, "⚠︎", 12, WC.orange, "semibold"); }
-    if (s.toSort) row.addSpacer(4);
-  }
-  if (s.toSort) wBadge(row, s.toSort);
+  wAlerts(row, s);
 }
 
 // "Left to spend" block (or one envelope's version of it).

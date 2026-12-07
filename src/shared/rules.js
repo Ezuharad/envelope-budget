@@ -89,3 +89,33 @@ export function barFrac(spent, budget, spentMode) {
 /** @param {string} code */
 export const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
   "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
+// A connected bank that needs signing in again (importing or not: banks with
+// importing off still bring their balances). The Accounts tab's dot and the
+// widget's alert.
+/** @param {Data} d */
+export const signInNeeded = d => ((d.bank && d.bank.items) || []).some(it => !!it.error && needsLogin(it.error.error_code));
+
+// Accounts (from Plaid). A credit card turns orange once this share of its
+// limit is used (Settings; 0 = never) and red at the limit.
+export const CARD_WARN_DEFAULT = 30;
+/** @param {Data} d */
+export const cardWarnPct = d => { const v = (d.settings || {}).cardWarn; return typeof v === "number" ? v : CARD_WARN_DEFAULT; };
+// How much of a card's limit is used, 0–1 (null without a limit).
+/** @param {import("./types").Account} a */
+export const cardUsed = a => {
+  const b = a.bal; if (!b || !b.limit || b.limit <= 0 || b.current == null) return null;
+  return Math.max(0, b.current) / b.limit;
+};
+/** @param {import("./types").Account} a @param {number} warnPct @returns {"red" | "orange" | "green"} */
+export function cardTone(a, warnPct) {
+  const u = cardUsed(a);
+  if (u == null) return "green";
+  if (u >= 1 - 1e-9) return "red";
+  return warnPct > 0 && u * 100 >= warnPct - 1e-9 ? "orange" : "green";
+}
+// A credit card (of a bank still connected) at or past the warning level: the widget's card alert.
+/** @param {Data} d */
+export function cardAlert(d) {
+  const pct = cardWarnPct(d), items = (d.bank && d.bank.items) || [];
+  return items.some(it => Object.values(it.accounts || {}).some(a => a.type === "credit" && a.total !== false && cardTone(a, pct) !== "green"));
+}

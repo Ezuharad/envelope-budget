@@ -2,6 +2,8 @@
 export const I = {
   grip: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   env: '<svg viewBox="0 0 28 28"><rect x="3.5" y="6.5" width="21" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 8.5l9.5 6.5 9.5-6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  // Accounts tab: a wallet with a card peeking out.
+  wallet: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M7 8.5l11.5-3.3a1.5 1.5 0 0 1 1.9 1.1l.5 2.2"/><rect x="4.5" y="8.5" width="19" height="14" rx="2.5"/><path d="M23.5 13h-4.2a2.5 2.5 0 0 0 0 5h4.2"/><circle cx="19.6" cy="15.5" r=".4" fill="currentColor"/></svg>',
   // History tab: bars, for looking back at spending in general.
   chart: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4.5" y="13" width="5" height="10.5" rx="1.3"/><rect x="11.5" y="5" width="5" height="18.5" rx="1.3"/><rect x="18.5" y="9.5" width="5" height="14" rx="1.3"/></svg>',
   list: '<svg viewBox="0 0 28 28"><path d="M10 8h13M10 14h13M10 20h13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="5.5" cy="8" r="1.4" fill="currentColor"/><circle cx="5.5" cy="14" r="1.4" fill="currentColor"/><circle cx="5.5" cy="20" r="1.4" fill="currentColor"/></svg>',
@@ -19,7 +21,6 @@ export const I = {
   hArea: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M11.5 4v16M11.5 12.5h9M16 12.5V20"/></svg>',
   archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="4.5" rx="1.2"/><path d="M4.7 9v9.3c0 .9.7 1.7 1.7 1.7h11.2c1 0 1.7-.8 1.7-1.7V9M10 12.6h4"/></svg>',
   pencil: '<svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4.2L16 4.8a2.1 2.1 0 0 1 3 3L8.7 18.5zM14.2 6.6l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   // Money back: an arrow running anticlockwise (backwards) around a dollar
   // sign, its head pointing along the circle (the arrow, .rot, turns as the
   // row slides, also anticlockwise).

@@ -30,7 +30,10 @@ export const ago = ts => {
   const s = Math.round((Date.now() - ts) / 1000);
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} hr ago` : `${Math.round(s / 86400)} d ago`;
 };
-export const acctLabel = (it, id) => { const a = it && it.accounts[id]; return a ? `${a.name}${a.mask ? " ••" + a.mask : ""}` : ""; };
+// An account's name as shown: your nickname for it, else the bank's name.
+/** @param {import("../shared/types").Account} a */
+export const acctName = a => a.nick || a.name;
+export const acctLabel = (it, id) => { const a = it && it.accounts[id]; return a ? `${acctName(a)}${a.mask ? " ••" + a.mask : ""}` : ""; };
 
 const isCardPayment = (it, t) => {
   const a = it.accounts[t.account_id];
@@ -40,7 +43,8 @@ const isCardPayment = (it, t) => {
 // Fold one item's sync result into the app's data. Returns counts.
 function mergeSync(it, res) {
   const n = { inbox: 0, auto: 0, trashed: 0, removed: 0, skipped: 0 };
-  for (const a of res.accounts || []) it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };
+  updateAccounts(it, res.accounts);
+  if (res.balancesOnly) { it.error = null; return n; }
   const upsert = (t, modified) => {
     if (t.logo && /^https:\/\//.test(t.logo)) bank.logos[merchantKey(t.merchant)] = t.logo;
     if (t.date < it.since) { n.skipped++; return; }
@@ -99,6 +103,17 @@ function mergeSync(it, res) {
   return n;
 }
 
+// Accounts' names and balances from a sync, keeping what the app adds
+// (Count in Totals, nickname).
+/** @param {import("../shared/types").BankItem} it @param {import("../shared/types").SyncResult["accounts"]} [list] */
+function updateAccounts(it, list) {
+  for (const a of list || []) {
+    const old = it.accounts[a.account_id] || /** @type {Partial<import("../shared/types").Account>} */ ({});
+    it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type,
+      ...(a.bal ? { bal: a.bal } : old.bal ? { bal: old.bal } : {}), ...(old.total === false ? { total: false } : {}), ...(old.nick ? { nick: old.nick } : {}) };
+  }
+}
+
 export function addFromBank(row, envId) {
   data.expenses.push({ id: uid(), env: envId, cents: row.cents, title: row.merchant, note: "", ts: dateTs(row.date), plaidId: row.id, plaidCents: row.cents,
     ...(row.pending ? { pending: true } : {}) });
@@ -106,11 +121,12 @@ export function addFromBank(row, envId) {
 
 export async function syncBank(manual) {
   if (!bankState.configured || bankState.syncing) return;
-  const items = bank.items.filter(i => !i.disabled && (!i.error || !needsLogin(i.error.error_code) || manual));
+  // Banks with importing off still get their balances.
+  const items = bank.items.filter(i => !i.error || !needsLogin(i.error.error_code) || manual);
   if (!items.length) { if (manual) toast("Nothing to sync"); return; }
-  bankState.syncing = true; if (state.tab === "arch") render();
+  bankState.syncing = true; if (state.tab === "arch" || state.tab === "acct") render();
   try {
-    const results = await plaid("sync", { items: items.map(i => ({ item_id: i.item_id, cursor: i.cursor })) });
+    const results = await plaid("sync", { items: items.map(i => i.disabled ? { item_id: i.item_id, balancesOnly: true } : { item_id: i.item_id, cursor: i.cursor }) });
     const total = { inbox: 0, auto: 0, trashed: 0, removed: 0 };
     let notReady = false;
     for (const r of results) {
@@ -118,7 +134,7 @@ export async function syncBank(manual) {
       if (r.error) { it.error = r.error; continue; }
       const c = mergeSync(it, r);
       total.inbox += c.inbox; total.auto += c.auto; total.trashed += c.trashed; total.removed += c.removed;
-      if (!r.next_cursor && !r.added.length) notReady = true;
+      if (!r.balancesOnly && !r.next_cursor && !(r.added || []).length) notReady = true;
     }
     save();
     const parts = [];
@@ -151,7 +167,7 @@ function afterConnect(r, itemId) {
     if (!bankItem(r.item_id)) {
       /** @type {Record<string, import("../shared/types").Account>} */
       const accounts = {};
-      for (const a of r.accounts || []) accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };
+      for (const a of r.accounts || []) accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };   // balances come with the first sync
       bank.items.push({ item_id: r.item_id, name: r.name, since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
     }
     save(); toast(`Connected ${r.name}`);
@@ -173,6 +189,6 @@ export async function initBank() {
     for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
   } catch (e) {}
   bankState.ready = true;
-  if (state.tab === "arch") render(); else renderTabbar();
+  if (state.tab === "arch" || state.tab === "acct") render(); else renderTabbar();
   syncBank(false);
 }

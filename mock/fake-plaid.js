@@ -1,8 +1,9 @@
 // A fake Plaid for the mock, controlled from the mock's side panel.
 //
 // It answers the same endpoints the app calls (/link/token/create, /link/
-// token/get, /item/public_token/exchange, /transactions/sync, /item/remove,
-// /institutions/get). Banks are added through a fake Plaid sign-in page that
+// token/get, /item/public_token/exchange, /transactions/sync, /accounts/get,
+// /item/remove, /institutions/get). Balances follow the transactions: a
+// card starts owing $800 (limit $5,000), a bank account starts at $2,400. Banks are added through a fake Plaid sign-in page that
 // the mock shows when the app opens Safari. Every change to a bank's
 // transactions is appended to that bank's log; a sync cursor is a position in
 // the log, so the app sees adds, edits and removals the way Plaid sends them.
@@ -121,6 +122,13 @@ export class FakePlaid {
         return { ...page, next_cursor: String(end), has_more: end < it.log.length, accounts: this.accounts(it), transactions_update_status: "HISTORICAL_UPDATE_COMPLETE" };
       }
 
+      case "/accounts/get": {
+        const it = byToken(body.access_token);
+        if (!it) return err("INVALID_ACCESS_TOKEN", "provided access token is in an invalid format or is no longer valid");
+        if (it.error && it.error !== "NOT_READY") return { ...err(it.error, ERROR_MESSAGES[it.error] || it.error, "ITEM_ERROR"), display_message: null };
+        return { accounts: this.accounts(it), item: { item_id: it.id } };
+      }
+
       case "/item/remove": {
         const it = byToken(body.access_token);
         if (it) { this.state.items = this.state.items.filter(x => x !== it); this.save(); }
@@ -130,7 +138,18 @@ export class FakePlaid {
     return err("UNKNOWN_ENDPOINT", path);
   }
 
-  accounts(it) { return it.accounts.map(a => ({ ...a, balances: {} })); }
+  accounts(it) {
+    const txs = this.transactions(it.id);
+    return it.accounts.map(a => {
+      const net = txs.filter(t => t.account_id === a.account_id).reduce((s, t) => s + Math.round(t.amount * 100), 0);
+      if (a.type === "credit") {
+        const owed = 80000 + net, limit = 500000;
+        return { ...a, balances: { current: owed / 100, available: (limit - owed) / 100, limit: limit / 100, iso_currency_code: "USD" } };
+      }
+      const cur = 240000 - net, pending = txs.filter(t => t.account_id === a.account_id && t.pending).reduce((s, t) => s + Math.round(t.amount * 100), 0);
+      return { ...a, balances: { current: (cur + pending) / 100, available: cur / 100, limit: null, iso_currency_code: "USD" } };
+    });
+  }
 
   // Collapse a run of log entries the way Plaid reports a window of changes:
   // something added and edited in the window shows up once, as added; added

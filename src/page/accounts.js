@@ -1,0 +1,130 @@
+// Accounts tab: balances of the connected accounts (Accounts), and the
+// connected banks themselves (Banks), as icon-only sub-tabs.
+// Balances come with every sync (Plaid updates them a few times a day).
+// "After Cards" is the cash in bank accounts minus what's owed on cards;
+// accounts with Count in Totals off (total: false) are listed but left out.
+import { cardTone, cardUsed, cardWarnPct, signInNeeded } from "../shared/rules.js";
+import { acctName, ago, bank, bankItem, bankState } from "./bank.js";
+import { bankSheet, banksHTML } from "./banks.js";
+import { save } from "./bridge.js";
+import { data } from "./data.js";
+import { $, esc, fmt } from "./helpers.js";
+import { I } from "./icons.js";
+import { pendingBanner } from "./inbox.js";
+import { render, state, title } from "./render.js";
+import { openSheet } from "./sheets.js";
+
+/** @typedef {import("../shared/types").Account} Account */
+/** @typedef {import("../shared/types").BankItem} BankItem */
+
+// An account's kind: cash (bank accounts), card, or other (loans,
+// investments: shown, never counted).
+/** @param {Account} a @returns {"cash" | "card" | "other"} */
+const kindOf = a => a.type === "depository" ? "cash" : a.type === "credit" ? "card" : "other";
+// Every account, with its bank.
+/** @returns {{ it: BankItem, id: string, a: Account, kind: "cash" | "card" | "other" }[]} */
+function allAccounts() {
+  const out = [];
+  for (const it of bank.items) for (const [id, a] of Object.entries(it.accounts)) out.push({ it, id, a, kind: kindOf(a) });
+  return out;
+}
+// A bank account's money: what's available (after pending charges) if the
+// bank says, else the balance. A card's: what's owed.
+const amountOf = (a, kind) => {
+  const b = a.bal; if (!b) return null;
+  return kind === "cash" && b.available != null ? b.available : b.current;
+};
+export const counted = a => a.total !== false;
+export const acctKey = (itemId, id) => `${itemId}:${id}`;
+const findAcct = key => { const [itemId, id] = key.split(":"); const it = bankItem(itemId); return it && it.accounts[id] ? { it, id, a: it.accounts[id] } : null; };
+
+export const acctView = () => state.acctView || "accounts";
+export function accountsTabHTML() {
+  const v = acctView();
+  return title("Accounts") + `<div class="seg exp-seg" id="acctSeg">
+        <button data-act="acctview" data-id="accounts" class="${v === "accounts" ? "on" : ""}" aria-label="Accounts">${I.card}</button>
+        <button data-act="acctview" data-id="banks" class="${v === "banks" ? "on" : ""}" aria-label="Banks">${I.bank}${signInNeeded(data) ? `<i class="alert-dot"></i>` : ""}</button></div>
+      ${v === "banks" ? banksBody() : accountsBody()}`;
+}
+
+function noBanks() {
+  if (!bankState.configured) return `<div class="empty">${I.bank}<b>No banks connected</b>Add your Plaid keys first.<br>
+        <button class="pill" data-act="plaidkeys">Set Up Plaid</button></div>`;
+  if (!bank.items.length) return pendingBanner() + `<div class="empty">${I.bank}<b>No banks connected</b>
+        <button class="pill" data-act="bankconnect">Connect a Card</button></div>`;
+  return "";
+}
+function banksBody() { return noBanks() || pendingBanner() + banksHTML(); }
+
+function accountsBody() {
+  const none = noBanks(); if (none) return none;
+  const list = allAccounts();
+  if (!list.length) return pendingBanner() + `<div class="empty">${I.card}<b>No accounts yet</b>They show up after the next sync.</div>`;
+  const sumOf = kind => list.filter(x => x.kind === kind && counted(x.a)).reduce((t, x) => t + (amountOf(x.a, kind) || 0), 0);
+  const cash = sumOf("cash"), owed = sumOf("card"), net = cash - owed, pct = cardWarnPct(data);
+  // Every amount gets the width of the longest one, so the bars line up.
+  const amtWidth = Math.max(4, ...list.map(x => { const v = amountOf(x.a, x.kind); return v == null ? 1 : fmt(v).length; }));
+  const row = ({ it, id, a, kind }) => {
+    const v = amountOf(a, kind), out = !counted(a), lim = a.bal && a.bal.limit;
+    // Cards are only coloured at the warning level (orange) and the limit
+    // (red); below it the bar is grey and the amount plain: green would read
+    // as money you have.
+    const tone = kind === "card" ? cardTone(a, pct) : "", t = tone === "green" ? "" : tone, used = kind === "card" ? cardUsed(a) : null;
+    const meta = [esc(it.name), kind === "card" && lim ? `${fmt(lim)} limit` : "", out ? "Not in totals" : ""].filter(Boolean).join(" · ");
+    return `<div class="row acct-row${out ? " out" : ""}" data-act="acct" data-id="${esc(acctKey(it.item_id, id))}">
+          <div class="main">
+            <div class="name">${esc(acctName(a))}${a.mask ? `<span class="mask"> ••${esc(a.mask)}</span>` : ""}</div>
+            ${used != null ? `<div class="meter card-meter"><i class="${t || "grey"}" style="width:${Math.min(100, used * 100)}%"></i></div>` : ""}
+            <div class="meta">${meta}</div>
+          </div>
+          <div class="amt ${out ? "" : t}">${v == null ? "—" : fmt(v)}${kind === "card" ? "<small>owed</small>" : ""}</div>
+        </div>`;
+  };
+  const group = (kind, name) => {
+    const rows = list.filter(x => x.kind === kind); if (!rows.length) return "";
+    return `<div class="section-title">${name}</div><div class="list acct-list" style="--amt:${amtWidth}ch;margin-top:0">${rows.map(row).join("")}</div>`;
+  };
+  return pendingBanner() + `
+      <section class="hero">
+        <div class="hero-label">After Cards</div>
+        <div class="hero-amt ${net < 0 ? "neg" : ""}">${fmt(net)}</div>
+        <div class="hero-lines"><div><span>Cash</span><b>${fmt(cash)}</b></div><div><span>Owed</span><b>${fmt(owed)}</b></div></div>
+      </section>
+      ${group("cash", "Cash")}${group("card", "Credit Cards")}${group("other", "Other")}`;
+}
+
+// One account: its nickname, balances, its bank, and Count in Totals.
+export function accountSheet(key) {
+  const f = findAcct(key); if (!f) return;
+  const { it, a } = f;
+  const kind = kindOf(a);
+  const b = a.bal || { current: null, available: null, limit: null };
+  const used = cardUsed(a), tone = kind === "card" ? cardTone(a, cardWarnPct(data)) : "", t = tone === "green" ? "" : tone;
+  const line = (label, v) => v == null ? "" : `<div class="conn"><div class="main">${label}</div><div class="val">${v}</div></div>`;
+  const { sheet, close } = openSheet(`
+      <div class="sheet-head"><span></span><div class="sheet-title" id="atitle">${esc(acctName(a))}</div><button class="link bold" id="done">Done</button></div>
+      <div class="amount ${t}" style="font-size:44px">${amountOf(a, kind) == null ? "—" : fmt(amountOf(a, kind))}</div>
+      <div class="after">${kind === "card" ? "Owed · " : ""}${esc(it.name)}${a.mask ? " ••" + esc(a.mask) : ""}</div>
+      <div class="form"><label><span>Nickname</span><input id="nick" value="${esc(a.nick || "")}" placeholder="${esc(a.name)}" maxlength="40" autocomplete="off" enterkeyhint="done"></label></div>
+      <div class="group acct-facts">
+        ${kind === "card" ? line("Owed", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))
+          + line("Limit", b.limit == null ? null : fmt(b.limit)) + line("Used", used == null ? null : `${Math.round(used * 100)}%`)
+        : line("Balance", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))}
+        ${line("Updated", it.disabled && !it.lastSync ? null : esc(it.lastSync ? `Synced ${ago(it.lastSync)}` : "Not synced yet"))}
+      </div>
+      ${kind === "other" ? "" : `<label class="toggle roomy" style="margin-top:22px"><span>Count in Totals</span><input type="checkbox" id="tot" ${counted(a) ? "checked" : ""}><i></i></label>`}
+      <div class="group" style="margin-top:22px"><button class="set-row" id="bank"><span>${esc(it.name)}</span><span class="val">Bank</span>${I.disc}</button></div>`);
+  $("#done", sheet).onclick = close;
+  // Empty = the bank's name again.
+  const nick = $("#nick", sheet);
+  nick.addEventListener("input", () => {
+    const v = nick.value.trim();
+    if (v) a.nick = v; else delete a.nick;
+    $("#atitle", sheet).textContent = acctName(a);
+    save(); render();
+  });
+  nick.addEventListener("keydown", e => { if (e.key === "Enter") nick.blur(); });
+  const tot = $("#tot", sheet);
+  if (tot) tot.onchange = () => { if (tot.checked) delete a.total; else a.total = false; save(); render(); };
+  $("#bank", sheet).onclick = () => bankSheet(it.item_id);
+}

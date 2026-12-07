@@ -1,8 +1,8 @@
-// Settings → Banks and a bank's own page.
-// Settings → Banks: every connection with its accounts under it. Tap either
-// for the bank's page.
+// Accounts tab → Banks, and a bank's own page.
+// Banks: every connection with its accounts under it. Tap either for the
+// bank's page.
 import { MONTHS, needsLogin } from "../shared/rules.js";
-import { ago, bank, bankItem, connectBank, syncBank } from "./bank.js";
+import { acctName, ago, bank, bankItem, connectBank, syncBank } from "./bank.js";
 import { plaid, save } from "./bridge.js";
 import { $, esc } from "./helpers.js";
 import { I } from "./icons.js";
@@ -11,7 +11,8 @@ import { openSheet, toast } from "./sheets.js";
 
 const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
 function bankStatus(it) {
-  if (it.disabled) return { text: "Not importing", bad: false };
+  if (it.error && needsLogin(it.error.error_code)) return { text: "Needs you to sign in again", bad: true };
+  if (it.disabled) return { text: `Not importing${it.lastSync ? ` · Synced ${ago(it.lastSync)}` : ""}`, bad: false };
   if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
   return { text: `Synced ${ago(it.lastSync)}`, bad: false };
 }
@@ -23,7 +24,7 @@ export function banksHTML() {
           <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
           <span class="disclosure">${I.disc}</span></button>
         ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
-          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(a.name)}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(acctName(a))}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
           <span class="disclosure">${I.disc}</span></button>`).join("")}
       </div>`;
   }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
@@ -32,7 +33,7 @@ export function banksHTML() {
 // One bank: its accounts, importing on/off, reconnect and disconnect.
 export function bankSheet(id) {
   const it = bankItem(id); if (!it) return;
-  const st = bankStatus(it), bad = !it.disabled && it.error && needsLogin(it.error.error_code);
+  const st = bankStatus(it), bad = it.error && needsLogin(it.error.error_code);
   const [, sm, sd] = (it.since || "").split("-").map(Number);
   const waiting = acc => bank.inbox.filter(x => x.item_id === id && x.account_id === acc).length;
   const { sheet, close } = openSheet(`
@@ -42,7 +43,7 @@ export function bankSheet(id) {
         ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
       <div class="form-title">Accounts</div>
       <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
-        <div class="acct-name">${esc(a.name)}</div>
+        <div class="acct-name">${esc(acctName(a))}</div>
         <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
       || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
       <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
@@ -52,7 +53,7 @@ export function bankSheet(id) {
   $("#on", sheet).onchange = e => {
     if (e.target.checked) delete it.disabled; else it.disabled = true;
     save(); render();
-    if (!it.disabled) syncBank(false);
+    syncBank(false);
   };
   if (bad) $("#reconnect", sheet).onclick = () => { close(); connectBank(id); };
   $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };

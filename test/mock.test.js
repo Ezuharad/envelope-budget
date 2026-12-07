@@ -49,15 +49,14 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     assert.ok(d.expenses.filter(x => x.plaidId).length > 10, "earlier card charges are already sorted");
 
     // Another bank through the fake sign-in page.
-    await app.locator('.title-row [data-act="settings"]').click();         // Settings → Banks
-    await app.locator(".layer #banks").click();
-    await app.locator('.layer [data-act="bankconnect"]').click();      // Connect Another
+    await app.locator('[data-act="tab"][data-id="acct"]').click();       // Accounts → Banks
+    await app.locator('[data-act="acctview"][data-id="banks"]').click();
+    await app.locator('[data-act="bankconnect"]').click();             // Connect Another
     await page.selectOption("#pBank", "Wells Fargo");
     await page.click("#pConnect");
     await page.locator(".bank").nth(1).getByText("in the app").waitFor({ timeout: 10000 });
     await page.locator("#log").getByText("9 added").waitFor({ timeout: 10000 });   // its first sync
-    await app.locator(".layer #done").last().click();
-    await app.locator(".layer #done").first().click();
+    await app.locator('[data-act="tab"][data-id="arch"]').click();
     await app.locator('[data-act="expview"][data-id="inbox"]').click();
     await app.locator('.swipe-body[data-act="sort"]:has-text("Chipotle")').waitFor({ timeout: 10000 });
     assert.match(await page.locator(".bank").nth(1).innerText(), /Wells Fargo/);

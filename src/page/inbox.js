@@ -43,7 +43,7 @@ export function chargeRow(r, kind, where) {
   return `<div class="swipe" data-id="${esc(r.id)}" data-kind="${kind}"${acts ? ` data-right="${acts}"` : ""}>${front(acts, r.id)}${behind(kind, "inboxdel", r.id)}
       <div class="swipe-body${r.pending ? " pend" : ""}" data-act="${kind === "trash" ? "trashitem" : "sort"}" data-id="${esc(r.id)}">
         <div class="main"><div class="name" style="font-weight:400">${esc(r.merchant)}</div>
-        <div class="meta">${metaLine({ imported: true, pending: r.pending, ts: dateTs(r.date), where })}</div></div>
+        <div class="meta">${metaLine({ imported: true, ts: dateTs(r.date), where })}</div></div>
         <div class="amt ${r.cents < 0 ? "green" : ""}">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
         <span class="disclosure">${I.disc}</span></div></div>`;
 }
@@ -67,13 +67,13 @@ function sortListHTML() {
   return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
 }
 
-// Pull down at the top of Expenses to sync (called once at start).
+// Pull down at the top of Expenses or Accounts to sync (called once at start).
 export function initPullToRefresh() {
   const ind = document.createElement("div");
   ind.id = "ptr"; ind.innerHTML = I.spinner;
   document.body.appendChild(ind);
   let p = null;
-  const can = () => state.tab === "arch" && bankState.configured && bank.items.length && !bankState.syncing;
+  const can = () => (state.tab === "arch" || state.tab === "acct") && bankState.configured && bank.items.length && !bankState.syncing;
   const show = (d, spin) => {
     ind.style.transform = `translate(-50%, ${Math.min(d, 90) * 0.6 - 40}px) rotate(${spin ? 0 : d * 3}deg)`;
     ind.style.opacity = String(Math.min(1, d / 70));

@@ -1,12 +1,10 @@
-// Settings and its sheets (Request With, Banks, Plaid Keys).
-import { actions } from "./actions.js";
+// Settings and its sheets (Request With, Plaid Keys). Banks are on the Accounts tab.
+import { CARD_WARN_DEFAULT, cardWarnPct } from "../shared/rules.js";
 import { bank, bankState, plaidMsg } from "./bank.js";
-import { banksHTML } from "./banks.js";
 import { plaid, post, save } from "./bridge.js";
 import { data } from "./data.js";
 import { $, esc, fmt, parseCents } from "./helpers.js";
 import { I } from "./icons.js";
-import { pendingBanner } from "./inbox.js";
 import { merchantsSheet } from "./merchants.js";
 import { PAY, payCfg, payMark } from "./payments.js";
 import { barsSpent, render, state } from "./render.js";
@@ -19,9 +17,10 @@ export function settingsSheet() {
       <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
       <div class="form-title" style="margin-top:6px">Envelopes and widgets show</div>
       <div class="seg" style="margin:0"><button data-bars="left" class="${barsSpent() ? "" : "on"}">Money Left</button><button data-bars="spent" class="${barsSpent() ? "on" : ""}">Money Spent</button></div>
+      <div class="form-title">Credit cards turn orange at</div>
+      <div class="seg" style="margin:0">${CARD_WARN.map(p => `<button data-warn="${p}" class="${cardWarnPct(data) === p ? "on" : ""}">${p ? p + "%" : "Off"}</button>`).join("")}</div>
       <div class="form-title">Bank</div>
       <div class="group">
-        <button class="set-row" id="banks"><span>Banks</span><span class="val" id="nbanks">${bank.items.length || ""}</span>${I.disc}</button>
         <button class="set-row" id="keys"><span>Plaid Keys</span><span class="val" id="keysval">${bankState.configured ? "Saved" : "Not set"}</span>${I.disc}</button>
         <button class="set-row" id="rules"><span>Remembered Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
       </div>
@@ -30,17 +29,22 @@ export function settingsSheet() {
       ${aboutHTML()}`);
   const refresh = () => {
     $("#payval", sheet).textContent = payName();
-    $("#nbanks", sheet).textContent = bank.items.length || "";
     $("#keysval", sheet).textContent = bankState.configured ? "Saved" : "Not set";
     $("#nrules", sheet).textContent = nRules();
   };
   live(refresh);
   mountAbout(sheet);
   $("#done", sheet).onclick = close;
-  $("#banks", sheet).onclick = () => banksSheet();
   $("#pay", sheet).onclick = () => paymentsSheet();
   $("#keys", sheet).onclick = () => plaidKeysSheet(refresh);
   $("#rules", sheet).onclick = () => merchantsSheet(refresh);
+  sheet.addEventListener("click", e => {
+    const w = e.target.closest("[data-warn]"); if (!w) return;
+    const p = Number(w.dataset.warn);
+    if (p === CARD_WARN_DEFAULT) delete data.settings.cardWarn; else data.settings.cardWarn = p;
+    sheet.querySelectorAll("[data-warn]").forEach(x => x.classList.toggle("on", x === w));
+    save(); render();
+  });
   sheet.addEventListener("click", e => {
     const b = e.target.closest("[data-bars]"); if (!b) return;
     if (b.dataset.bars === "spent") data.settings.bars = "spent"; else delete data.settings.bars;
@@ -49,6 +53,8 @@ export function settingsSheet() {
   });
 }
 
+// Credit card warning levels to pick from (percent of the limit; 0 = never).
+const CARD_WARN = [0, 30, 50, 75, 90];
 const payName = () => { const c = payCfg(); return c ? c.svc.name : "Off"; };
 
 // Settings → Request With: a name for each app, one of them in use.
@@ -128,27 +134,6 @@ export function requestSheet({ cents, title }) {
   $("#cancel", sheet).onclick = close;
   $("#share", sheet).onclick = () => { post({ type: "share", text: message() }); close(); };
   $("#copy", sheet).onclick = () => { post({ type: "copy", text: link() }); close(); toast("Link copied"); };
-}
-
-// Settings → Banks: every connection with its accounts. Tap one for its page.
-function banksSheet() {
-  const body = () => {
-    if (!bankState.configured) return `<div class="empty">${I.bank}<b>No banks connected</b>Add your Plaid keys first.<br>
-        <button class="pill" data-act="plaidkeys">Set Up Plaid</button></div>`;
-    if (!bank.items.length) return pendingBanner() + `<div class="empty">${I.bank}<b>No banks connected</b>
-        <button class="pill" data-act="bankconnect">Connect a Card</button></div>`;
-    return pendingBanner() + banksHTML();
-  };
-  const { sheet, close, live } = openSheet(`
-      <div class="sheet-head"><span></span><div class="sheet-title">Banks</div><button class="link bold" id="done">Done</button></div>
-      <div id="banksBody">${body()}</div>`);
-  sheet.classList.add("full");
-  live(() => { $("#banksBody", sheet).innerHTML = body(); });
-  $("#done", sheet).onclick = close;
-  sheet.addEventListener("click", e => {
-    const el = e.target.closest("[data-act]");
-    if (el && ["bank", "bankconnect", "bankfinish", "plaidkeys"].includes(el.dataset.act)) actions[el.dataset.act](el.dataset.id, el);
-  });
 }
 
 // Plaid client ID and secret (Production), checked with Plaid before saving.

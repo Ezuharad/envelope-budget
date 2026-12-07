@@ -103,6 +103,8 @@ test("widget Inbox badge: the number isn't squeezed out by stretchy spacers", as
     assert.ok(badge, `${family}: has a badge`);
     assert.deepEqual(texts(badge), ["3"]);
     assert.ok(!badge.kids.some(k => k.k === "spacer"), `${family}: no spacers in the badge`);
+    assert.ok(!(badge.size.width > 0), `${family}: as wide as the number, so it's centred`);
+    assert.ok(badge.pad && badge.pad[1] === badge.pad[3] && badge.pad[1] > 0, `${family}: equal padding on both sides`);
   }
 });
 
@@ -136,8 +138,10 @@ function withBank(data, error = "ITEM_LOGIN_REQUIRED") {
 for (const [screenName, screen] of Object.entries(SCREENS)) {
   for (const family of ["small", "medium", "large"]) {
     for (const parameter of [null, "Eating out"]) {
-      test(`${family} widget with Inbox count and warning fits on ${screenName} screen${parameter ? ` (${parameter})` : ""}`, async () => {
-        const w = await buildWidget({ data: withBank(makeData()), family, parameter, screen });
+      test(`${family} widget with Inbox count and both warnings fits on ${screenName} screen${parameter ? ` (${parameter})` : ""}`, async () => {
+        const data = withBank(makeData());
+        data.bank.items[0].accounts = { c: { name: "Card", type: "credit", bal: { current: 100000, available: 0, limit: 100000 } } };
+        const w = await buildWidget({ data, family, parameter, screen });
         assert.deepEqual(await overflow(w, family, screen.width), { x: 0, y: 0 });
       });
     }
@@ -157,16 +161,33 @@ test("widgets show the Inbox count and warn when a bank needs signing in", async
   for (const family of ["small", "medium", "large"]) {
     const w = await buildWidget({ data: withBank(makeData()), family });
     assert.ok(texts(w).includes("99+"), family);
-    assert.ok(find(w, n => n.k === "image" && /exclamationmark/.test(n.img.symbol)), family);
+    assert.ok(find(w, n => n.k === "image" && /^wifi\.slash/.test(n.img.symbol)), family);
   }
   // Nothing waiting, bank fine: neither shows.
   const quiet = withBank(makeData(), null); quiet.bank.inbox = [];
   const w = await buildWidget({ data: quiet, family: "small" });
   assert.ok(!find(w, n => n.k === "image"));
   assert.ok(!find(w, n => n.k === "stack" && n.cornerRadius === 8.5));
-  // A bank with importing turned off doesn't warn.
+  // A bank with importing turned off still warns: its balances need it.
   const off = withBank(makeData()); off.bank.items[0].disabled = true;
-  assert.ok(!find(await buildWidget({ data: off, family: "small" }), n => n.k === "image"));
+  assert.ok(find(await buildWidget({ data: off, family: "small" }), n => n.k === "image" && /^wifi\.slash/.test(n.img.symbol)));
+});
+
+test("widgets warn when a credit card reaches its warning level (Settings), not before", async () => {
+  const withCard = (owed, warn) => {
+    const d = withBank(makeData(), null); d.bank.inbox = [];
+    d.bank.items[0].accounts = { c: { name: "Card", type: "credit", bal: { current: owed, available: null, limit: 100000 } } };
+    if (warn != null) d.settings = { cardWarn: warn };
+    return d;
+  };
+  const cardIcon = async d => !!find(await buildWidget({ data: d, family: "small" }), n => n.k === "image" && /^creditcard/.test(n.img.symbol));
+  assert.equal(await cardIcon(withCard(29000)), false, "29% of the limit: under the default 30%");
+  assert.equal(await cardIcon(withCard(30000)), true, "30%");
+  assert.equal(await cardIcon(withCard(60000, 75)), false, "60% with the level at 75%");
+  assert.equal(await cardIcon(withCard(99000, 0)), false, "warning off");
+  assert.equal(await cardIcon(withCard(100000, 0)), true, "at the limit, even with the warning off");
+  const out = withCard(50000); out.bank.items[0].accounts.c.total = false;
+  assert.equal(await cardIcon(out), false, "a card left out of the totals doesn't warn");
 });
 
 test("widget bars can show money spent", async () => {
@@ -203,5 +224,5 @@ test("captions and amounts are sized to fit, never left to iOS to shrink (which 
   data.envelopes[2].name = "Eating out with friends and family";
   const w = await buildWidget({ data, family: "medium", parameter: "Eating out with friends and family" });
   const c = caption(w);
-  assert.match(c.t, /^EATING.*…$/);
+  assert.match(c.t, /^EAT.*…$/, "the start of the name, then …");
 });
