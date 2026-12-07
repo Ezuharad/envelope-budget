@@ -1042,7 +1042,7 @@ test("merchants: rows show the merchant's logo, or its first letter", () => with
 test("app: if the page dies in the background (black screen), it's drawn again and keeps working", () => withApp(async ({ page, ctx, saved }) => {
   await sleep(300);
   ctx.dead = true;                       // what iOS does to the page while Gudget sits in the background
-  for (let i = 0; i < 100 && !ctx.reloads; i++) await sleep(100);   // noticed within ~6–8 s
+  for (let i = 0; i < 120 && !ctx.reloads; i++) await sleep(100);   // noticed within ~8–10 s
   assert.equal(ctx.reloads, 1, "drawn again");
   await sleep(500);
   assert.equal(await page.locator("h1.large").first().innerText(), "Envelopes");
@@ -1051,6 +1051,28 @@ test("app: if the page dies in the background (black screen), it's drawn again a
   await sleep(450);
   await page.locator('.layer [data-bars="spent"]').click();
   assert.equal((await saved()).settings.bars, "spent");
+}));
+
+test("app: if the page is shut down as it opens (black screen), it's drawn again within seconds", () => withApp(async ({ page, ctx }) => {
+  for (let i = 0; i < 50 && !ctx.reloads; i++) await sleep(100);
+  assert.equal(ctx.reloads, 1, "drawn again within ~3 s, not after 20");
+  await sleep(300);
+  assert.equal(await page.locator("h1.large").first().innerText(), "Envelopes");
+}, { deadAtStart: true }));
+
+test("app: a page that's only slow to answer (just back from the background) isn't drawn again", () => withApp(async ({ page, ctx, saved }) => {
+  await sleep(300);
+  // The page's next "still here" comes 7 s late, past the script's 6 s wait.
+  await page.evaluate(() => {
+    const wait = window.__wait;
+    window.__wait = function () { const c = completion; window.__wait = wait; setTimeout(() => { window.completion = c; wait(); }, 7000); };
+  });
+  await sleep(11000);
+  assert.equal(ctx.reloads, undefined, "not drawn again");
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await page.locator('.layer [data-bars="spent"]').click();
+  assert.equal((await saved()).settings.bars, "spent", "still saves");
 }));
 
 test("envelopes: the bars line up however long each amount is", async () => {

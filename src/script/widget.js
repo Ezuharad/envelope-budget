@@ -70,15 +70,16 @@ function wMeter(parent, width, frac, color, over) {
 let wSpentBars = false;
 const wFrac = (spent, budget) => barFrac(spent, budget, wSpentBars);
 
-// Red count of charges waiting in the Inbox, like an app badge.
+// Red count of charges waiting in the Inbox, like an app badge. A fixed-size
+// stack centres its content by itself; stretchy spacers around the number
+// (each with a minimum width on iOS) squeezed it out, leaving an empty dot.
 const wBadgeW = n => Math.max(17, String(n > 99 ? "99+" : n).length * 7 + 8);
 function wBadge(parent, n) {
   const b = parent.addStack();
   b.size = new Size(wBadgeW(n), 17); b.cornerRadius = 8.5; b.backgroundColor = new Color("#FF3B30");
-  b.centerAlignContent(); b.addSpacer();
+  b.centerAlignContent();
   const t = b.addText(n > 99 ? "99+" : String(n));
-  t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1;
-  b.addSpacer();
+  t.font = Font.semiboldSystemFont(11); t.textColor = Color.white(); t.lineLimit = 1; t.minimumScaleFactor = 0.7;
 }
 // Rough width of text in points (SF Pro): narrow spaces and punctuation,
 // wide capitals; bold is a little wider. Errs on the wide side.

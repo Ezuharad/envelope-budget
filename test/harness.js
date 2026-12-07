@@ -35,7 +35,7 @@ function launchBrowser() {
 // `release` is what Software Update downloads from GitHub: { status, code },
 // or null for no internet.
 const SCRIPT_FILE = "/docs/Envelope Budget.js";
-function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {}, release = null }) {
+function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {}, release = null, deadAtStart = false }) {
   const ctx = {
     saved: null,            // last data.json written by the script
     keychain: { ...keychain }, // Keychain contents
@@ -48,6 +48,7 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
     files: { [SCRIPT_FILE]: "// the script as installed" },   // other files written (and this script's own)
     plaid,
     release,
+    dead: deadAtStart,      // the page was shut down as it opened (black screen)
   };
   const raw = JSON.stringify(data);
   globalThis.FileManager = {
@@ -84,8 +85,8 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Safari = { openInApp: async () => { ctx.safariOpened++; } };
   globalThis.ShareSheet = { present: async items => { ctx.shared.push(items); return { completed: true }; } };
   globalThis.Pasteboard = { copy: text => { ctx.copied.push(text); }, paste: () => ctx.copied[ctx.copied.length - 1] || "" };
-  // Short waits are sped up; long ones (the 6 s "is the page still there?" check) run in real time.
-  globalThis.Timer = { schedule: (ms, repeat, fn) => setTimeout(fn, ms >= 5000 ? ms : Math.min(ms, 20)) };
+  // Short waits are sped up; long ones (the "is the page still there?" checks) run in real time.
+  globalThis.Timer = { schedule: (ms, repeat, fn) => setTimeout(fn, ms >= 1000 ? ms : Math.min(ms, 20)) };
   globalThis.URLScheme = { forRunningScript: () => "scriptable:///run/Envelope%20Budget" };
   globalThis.Device = { screenSize: () => ({ width: screen.width, height: screen.height }) };
   globalThis.config = { runsInWidget: !!widget, widgetFamily: widget ? widget.family : null };
@@ -148,8 +149,8 @@ function installWidgetMocks() {
 
 // Start the app (not the widget) and open its page in Chromium.
 // Returns { page, ctx, errors, toasts, close }.
-async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, release, script = SCRIPT_PATH } = {}) {
-  const ctx = installScriptable({ data, screen, plaid, keychain, release });
+async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "light", plaid, keychain, release, deadAtStart, script = SCRIPT_PATH } = {}) {
+  const ctx = installScriptable({ data, screen, plaid, keychain, release, deadAtStart });
   new AsyncFunction(readScript(script))().catch(e => ctx.scriptError = e);
   while (!ctx.html) await sleep(5);
 

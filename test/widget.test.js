@@ -94,6 +94,18 @@ test("widget bars: the filled part and a fixed gap add up to the track exactly (
   }
 });
 
+test("widget Inbox badge: the number isn't squeezed out by stretchy spacers", async () => {
+  const data = makeData();
+  data.bank = { items: [], inbox: [{ id: "c1" }, { id: "c2" }, { id: "c3" }], ignored: [], rules: {}, ruleNames: {} };
+  for (const family of ["small", "medium", "large"]) {
+    const w = await buildWidget({ data, family });
+    const badge = find(w, n => n.k === "stack" && n.size && n.size.height === 17);
+    assert.ok(badge, `${family}: has a badge`);
+    assert.deepEqual(texts(badge), ["3"]);
+    assert.ok(!badge.kids.some(k => k.k === "spacer"), `${family}: no spacers in the badge`);
+  }
+});
+
 test("widget bars start full and shrink; colors follow pace", async () => {
   const data = makeData();
   data.expenses = [];                                  // nothing spent yet
