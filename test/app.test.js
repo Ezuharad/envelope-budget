@@ -1133,7 +1133,7 @@ test("envelopes: the line under each bar says what the amounts are", () => withA
 test("files from before 2.12: a bank with importing off becomes accounts with Import Charges off", () => withApp(async ({ page, saved }) => {
   await page.click('[data-act="tab"][data-id="acct"]');
   await page.click('[data-act="acctview"][data-id="banks"]');
-  assert.match(await page.locator(".bank-card").innerText(), /Not importing/);
+  assert.equal(await page.locator('.bank-card .acct [aria-label="Not importing"]').count(), 1);
   const it = (await saved()).bank.items[0];
   assert.equal(it.disabled, undefined);
   assert.equal(it.accounts.a.noImport, true);

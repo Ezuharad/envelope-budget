@@ -2,7 +2,7 @@
 // Banks: every bank with its accounts under it. Tap the bank for its
 // page (where it can be disconnected), an account for the account's page.
 import { MONTHS, needsLogin } from "../shared/rules.js";
-import { acctName, ago, bank, bankGroupOf, bankGroups, bankItem, connectBank, imports } from "./bank.js";
+import { acctName, ago, bank, bankGroupOf, bankGroups, bankItem, connectBank } from "./bank.js";
 import { plaid, save } from "./bridge.js";
 import { $, esc } from "./helpers.js";
 import { I } from "./icons.js";
@@ -10,9 +10,13 @@ import { render } from "./render.js";
 import { openSheet, toast } from "./sheets.js";
 
 const acctType = t => ({ credit: "Credit card", depository: "Bank account", loan: "Loan", investment: "Investment" })[t] || "Account";
+// After an account's type and number: icons for Import Charges off and hidden
+// (spans: on the bank's page an <i> in the row would be styled as its switch).
+const flag = (svg, label) => `<span class="mi" role="img" aria-label="${label}">${svg}</span>`;
+/** @param {import("../shared/types").Account} a */
+const flags = a => (a.noImport ? flag(I.noImport, "Not importing") : "") + (a.hidden ? flag(I.eyeOff, "Hidden") : "");
 function bankStatus(it) {
   if (it.error && needsLogin(it.error.error_code)) return { text: "Needs you to sign in again", bad: true };
-  if (!imports(it)) return { text: `Not importing${it.lastSync ? ` · Synced ${ago(it.lastSync)}` : ""}`, bad: false };
   if (it.error) return { text: needsLogin(it.error.error_code) ? "Needs you to sign in again" : it.error.error_message || "Sync failed", bad: true };
   return { text: `Synced ${ago(it.lastSync)}`, bad: false };
 }
@@ -21,7 +25,7 @@ function bankStatus(it) {
 // Disconnect. Each connection still syncs on its own.
 function groupStatus(g) {
   const sts = g.map(bankStatus);
-  return sts.find(x => x.bad) || (g.every(it => !imports(it)) ? sts[0] : bankStatus(g.find(it => imports(it)) || g[0]));
+  return sts.find(x => x.bad) || sts[0];
 }
 /** @param {import("../shared/types").BankItem[]} g */
 const groupAccounts = g => g.flatMap(it => Object.entries(it.accounts).map(([id, a]) => ({ it, id, a })));
@@ -29,12 +33,12 @@ const groupAccounts = g => g.flatMap(it => Object.entries(it.accounts).map(([id,
 export function banksHTML() {
   return bankGroups().map(g => {
     const st = groupStatus(g), head = g[0];
-    return `<div class="group bank-card${g.every(it => !imports(it)) ? " paused" : ""}">
+    return `<div class="group bank-card">
         <button class="conn" data-act="bank" data-id="${head.item_id}"><span class="bank-ico">${I.bank}</span>
           <div class="main"><div class="name">${esc(head.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
           <span class="disclosure">${I.disc}</span></button>
         ${groupAccounts(g).map(({ it, id, a }) => `<button class="acct${a.hidden ? " hidden-acct" : ""}" data-act="acct" data-id="${esc(it.item_id + ":" + id)}">
-          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(acctName(a))}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${a.noImport ? " · Not importing" : ""}${a.hidden ? " · Hidden" : ""}</div></div>
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(acctName(a))}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${flags(a)}</div></div>
           <span class="disclosure">${I.disc}</span></button>`).join("")}
       </div>`;
   }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
@@ -60,7 +64,7 @@ export function bankSheet(id) {
       <div class="form-title">Show on Accounts Tab</div>
       <div class="group">${groupAccounts(g).map(({ it, id: acc, a }) => `<label class="conn acct-show"><div class="main">
         <div class="acct-name">${esc(acctName(a))}</div>
-        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(it, acc) ? ` · ${waiting(it, acc)} to sort` : ""}${a.noImport ? " · Not importing" : ""}<span class="hid">${a.hidden ? " · Hidden" : ""}</span></div></div>
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(it, acc) ? ` · ${waiting(it, acc)} to sort` : ""}<span class="flags">${flags(a)}</span></div></div>
         <input type="checkbox" data-show="${key(it, acc)}" aria-label="Show ${esc(acctName(a))}" ${a.hidden ? "" : "checked"}><i></i></label>`).join("")
       || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
       <button class="add-btn" id="addacc" style="margin-top:12px">Add Accounts</button>
@@ -71,7 +75,7 @@ export function bankSheet(id) {
     const k = e.target.dataset && e.target.dataset.show; if (!k) return;
     const [itemId, acc] = k.split(":"), it = bankItem(itemId), a = it && it.accounts[acc]; if (!a) return;
     if (e.target.checked) delete a.hidden; else a.hidden = true;
-    e.target.closest(".acct-show").querySelector(".hid").textContent = a.hidden ? " · Hidden" : "";
+    e.target.closest(".acct-show").querySelector(".flags").innerHTML = flags(a);
     save(); render();
   });
   if (broken) $("#reconnect", sheet).onclick = () => { close(); connectBank(broken.item_id); };

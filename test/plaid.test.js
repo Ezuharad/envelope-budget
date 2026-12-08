@@ -222,8 +222,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sheet().locator(".acct-show i").first().click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, true);
-    assert.match(await sheet().locator(".acct-show").first().innerText(), /Hidden/);
-    assert.match(await page.locator(".bank-card .acct").first().innerText(), /Hidden/);
+    assert.equal(await sheet().locator(".acct-show").first().locator('[aria-label="Hidden"]').count(), 1);
+    assert.equal(await page.locator(".bank-card .acct").first().locator('[aria-label="Hidden"]').count(), 1);
     await sheet().locator(".acct-show i").first().click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, undefined);
@@ -236,7 +236,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(300);
     d = await saved();
     assert.equal(d.bank.items[0].accounts.acc1.noImport, true);
-    assert.match(await page.locator(".bank-card").innerText(), /Not importing/);
+    assert.equal(await page.locator(".bank-card .acct").first().locator('[aria-label="Not importing"]').count(), 1, "an icon on the account");
+    assert.doesNotMatch(await page.locator(".bank-card .conn").innerText(), /Not importing/, "not on the bank");
     const syncs = () => plaid.state.calls.filter(c => c === "/transactions/sync").length;
     const balanceCalls = () => plaid.state.calls.filter(c => c === "/accounts/get").length;
     const n0 = syncs(), b0 = balanceCalls();

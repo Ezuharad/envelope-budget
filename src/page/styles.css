@@ -269,13 +269,14 @@ transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .acct-ico{width:20px;height:20px;color:var(--sec);flex:none;display:flex}.acct-ico svg{width:20px;height:20px}
 .acct .main{flex:1;min-width:0}
 .acct-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.paused .bank-ico{color:var(--ter)}
 .pickenv .tick{display:flex;visibility:hidden}.pickenv .tick svg{color:var(--blue)}
 .pickenv button.on .tick{visibility:visible}
 .tm{position:relative;border-radius:10px;overflow:hidden}
 .exp-seg{margin:12px 0 14px}.exp-seg[hidden]{display:none}
 .exp-seg button{display:flex;align-items:center;justify-content:center;gap:5px;font-variant-numeric:tabular-nums}.exp-seg svg{width:20px;height:20px;display:block}.exp-seg button:first-child svg{width:24px;height:24px;margin:-2px 0}
 .mi{display:inline-flex;width:13px;height:13px;margin-right:5px;vertical-align:-2px;color:var(--sec)}.mi svg{width:13px;height:13px}
+/* Banks: account flags (not importing, hidden) after its type and number */
+.bank-card .acct .meta .mi:first-of-type,.acct-show .flags .mi:first-child{margin-left:7px}
 .pend .name,.pend .amt{font-style:italic}
 .swipe-del.restore{background:var(--blue)}
 .trash-ico{display:flex;width:18px;margin-right:8px;flex:none;font-style:normal}.trash-ico svg{width:18px;height:18px;color:var(--sec)!important}
