@@ -148,20 +148,23 @@ export async function syncBank(manual) {
   finally { bankState.syncing = false; render(); }
 }
 
-export async function connectBank(itemId) {
+// Connect a new bank; with itemId, sign in to that one again; with
+// addAccounts too, pick its accounts again (to add one it didn't share).
+export async function connectBank(itemId, addAccounts) {
   toast(itemId ? "Opening sign-in…" : "Opening Plaid…");
   try {
-    const r = await plaid("connect", { itemId });
-    afterConnect(r, itemId);
+    const r = await plaid("connect", { itemId, addAccounts: !!addAccounts });
+    afterConnect(r, itemId, !!addAccounts);
   } catch (e) { toast(plaidMsg(e)); }
 }
-function afterConnect(r, itemId) {
-  if (r.pending) { bankState.pending = r; render(); return; }
+function afterConnect(r, itemId, addAccounts) {
+  if (r.pending) { bankState.pending = { ...r, addAccounts }; render(); return; }
   bankState.pending = null;
   if (r.cancelled) { toast("Connection cancelled"); render(); return; }
   if (r.updated) {
     const it = bankItem(itemId); if (it) it.error = null;
-    save(); toast("Reconnected"); syncBank(); return;
+    // New accounts arrive with the sync (from /accounts/get).
+    save(); toast(addAccounts ? "Accounts updated" : "Reconnected"); syncBank(); return;
   }
   if (r.item_id) {
     const dup = !bankItem(r.item_id) && alreadyConnected(r);
@@ -169,8 +172,8 @@ function afterConnect(r, itemId) {
       // The same accounts twice would mean every charge and balance twice:
       // undo the new connection and keep the one there is.
       plaid("remove", { itemId: r.item_id }).catch(() => {});
-      toast(`${dup.name} is already connected`);
       state.tab = "acct"; state.acctView = "banks"; render();
+      alreadyConnectedSheet(dup);
       return;
     }
     if (!bankItem(r.item_id)) {
@@ -194,6 +197,17 @@ function alreadyConnected(r) {
     (it.institution_id && r.institution_id ? it.institution_id === r.institution_id : it.name === r.name)
     && (r.accounts || []).some(a => Object.values(it.accounts).some(b => same(a, b)))) || null;
 }
+// Connecting a bank that's already connected: offer to add accounts to the
+// existing connection instead (Plaid always sends every account of a login,
+// so a new card at the same bank has to come in this way).
+function alreadyConnectedSheet(it) {
+  const { sheet, close } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>${esc(it.name)} is already connected</b>Connecting it again would bring in every charge twice.</div>
+      <button class="as-btn" id="add">Add Accounts to ${esc(it.name)}</button></div>
+      <button class="as-btn cancel" id="no">Cancel</button>`, "as");
+  $("#no", sheet).onclick = close;
+  $("#add", sheet).onclick = () => { close(); connectBank(it.item_id, true); };
+}
 // A newly connected bank: import its charges into the Inbox, or only show
 // its balances (importing off, as on its page)? One has to be picked.
 function askImport(itemId) {
@@ -216,7 +230,7 @@ function askImport(itemId) {
 }
 export async function finishPending() {
   const p = bankState.pending; if (!p) return;
-  try { afterConnect(await plaid("finish", { linkToken: p.linkToken, itemId: p.itemId }), p.itemId); }
+  try { afterConnect(await plaid("finish", { linkToken: p.linkToken, itemId: p.itemId }), p.itemId, !!p.addAccounts); }
   catch (e) { toast(plaidMsg(e)); }
 }
 

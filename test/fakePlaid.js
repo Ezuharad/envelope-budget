@@ -51,6 +51,7 @@ function createFakePlaid() {
       case "/institutions/get": return { institutions: [] };
       case "/link/token/create":
         state.updateMode = !!b.access_token;
+        if (b.update && b.update.account_selection_enabled) state.addedCard = true;   // the picker: a second card is shared
         return { link_token: "link-token", hosted_link_url: "https://hosted.plaid.com/link/test" };
       case "/link/token/get":
         return state.updateMode
@@ -75,7 +76,8 @@ function createFakePlaid() {
       }
       case "/accounts/get":
         if (b.access_token !== "access-token") return { error_code: "INVALID_ACCESS_TOKEN", error_message: "bad token" };
-        return { accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: state.balance, available: 5000 - state.balance, limit: 5000 } }] };
+        return { accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: state.balance, available: 5000 - state.balance, limit: 5000 } },
+          ...(state.addedCard ? [{ account_id: "acc2", name: "Visa", mask: "5555", type: "credit", balances: { current: 0, available: 2000, limit: 2000 } }] : [])] };
       case "/item/remove": return {};
     }
     return { error_code: "UNKNOWN_ENDPOINT", error_message: path };

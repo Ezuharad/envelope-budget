@@ -78,7 +78,8 @@ export class FakePlaid {
           itemId = it.id;
         }
         const token = this.id("link-sandbox");
-        this.state.links[token] = { itemId, status: "open" };
+        // addAccounts: the account picker (update mode); finishing it adds a second card.
+        this.state.links[token] = { itemId, status: "open", addAccounts: !!(itemId && body.update && body.update.account_selection_enabled) };
         this.save();
         return { link_token: token, hosted_link_url: `https://hosted.plaid.com/link/${token}`, expiration: "" };
       }
@@ -183,6 +184,8 @@ export class FakePlaid {
     if (l.itemId) {
       const it = this.item(l.itemId);
       if (it) it.error = "";
+      if (it && l.addAccounts && !it.accounts.some(a => a.name === "Second Card"))
+        it.accounts.push({ account_id: this.id("acc"), name: "Second Card", mask: "3456", type: "credit" });
       l.status = "done";
     } else {
       const it = this.createItem({ name, accounts });

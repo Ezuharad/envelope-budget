@@ -41,14 +41,19 @@ export const PLAID = {
   clearKeys() { this.forgetAllItems(); this.put("client_id", null); this.put("secret", null); this.put("env", null); return { configured: false }; },
 
   // Opens Plaid's hosted sign-in page in an in-app Safari sheet. With itemId
-  // it re-authenticates an existing connection (update mode).
-  async connect({ itemId }) {
+  // it re-authenticates an existing connection (update mode); with
+  // addAccounts too, it lets you pick which of its accounts are shared, to
+  // add a new one without a second connection.
+  async connect({ itemId, addAccounts }) {
     const req = {
       client_name: "Envelope Budget", language: "en", country_codes: ["US"],
       user: { client_user_id: "envelope-budget-user" },
       hosted_link: {},
     };
-    if (itemId) req.access_token = this.get("token." + itemId);
+    if (itemId) {
+      req.access_token = this.get("token." + itemId);
+      if (addAccounts) req.update = { account_selection_enabled: true };
+    }
     else { req.products = ["transactions"]; req.transactions = { days_requested: 30 }; }
     const { link_token, hosted_link_url } = await this.call("/link/token/create", req);
     try { await Safari.openInApp(hosted_link_url, true); } catch (e) {}

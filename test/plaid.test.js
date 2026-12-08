@@ -79,18 +79,6 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(2500);
     assert.equal(ctx.safariOpened, 1);
     assert.equal((await saved()).bank.items[0].institution_id, "ins_lakeside");
-    // Connecting the same bank again is undone (it would double every charge).
-    await page.click('[data-act="tab"][data-id="acct"]');
-    await page.click('[data-act="acctview"][data-id="banks"]');
-    await page.click('[data-act="bankconnect"]');
-    await sleep(2500);
-    assert.equal(lastToast(), "Lakeside Credit Union is already connected");
-    assert.equal(await page.locator(".layer:not(.closing) #imp").count(), 0, "not asked about importing");
-    assert.deepEqual((await saved()).bank.items.map(i => i.item_id), ["item1"]);
-    assert.ok(plaid.state.calls.includes("/item/remove"), "the new connection is removed at Plaid");
-    assert.ok(!ctx.keychain["envbudget.plaid.token.item2"], "and its key forgotten");
-    await page.click('[data-act="tab"][data-id="arch"]');
-    await page.click('[data-act="expview"][data-id="inbox"]');
     // Last month's charge and the card payment are skipped.
     assert.deepEqual((await inboxNames()).sort(), ["Amazon", "Shell", "Trader Joe's"]);
     assert.equal(await page.locator(".badge").innerText(), "3");
@@ -188,9 +176,9 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await page.click('[data-act="acctview"][data-id="accounts"]');
     await sleep(300);
     assert.equal(await page.locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
-    assert.match(await page.locator(".acct-row").innerText(), /Mastercard[\s\S]*Lakeside Credit Union\s*· \$5,000 limit[\s\S]*\$412\.30/);
+    assert.match(await page.locator('.acct-row[data-id="item1:acc1"]').innerText(), /Mastercard[\s\S]*Lakeside Credit Union\s*· \$5,000 limit[\s\S]*\$412\.30/);
     // Left out of the totals from its page, and given a nickname.
-    await page.click(".acct-row");
+    await page.click('.acct-row[data-id="item1:acc1"]');
     await sleep(450);
     await sheet().locator("#nick").fill("Groceries Card");
     assert.equal(await sheet().locator(".sheet-title").innerText(), "Groceries Card");
@@ -218,17 +206,25 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await openBanks();
     assert.match(await page.locator(".bank-card").innerText(), /Lakeside Credit Union[\s\S]*Groceries Card[\s\S]*Credit card ••1234/);
 
-    // Its page: accounts, and importing can be turned off without disconnecting.
-    await page.locator(".bank-card .acct").click();
+    // An account opens the account's page (no Disconnect there), not the bank's.
+    await page.locator(".bank-card .acct").first().click();
+    await sleep(450);
+    assert.match(await sheet().locator(".sheet-title").innerText(), /Groceries Card/);
+    assert.equal(await sheet().locator("#unlink").count(), 0, "no Disconnect on an account's page");
+    await sheet().locator("#done").click();
+    await sleep(400);
+
+    // The bank's page: accounts, and importing can be turned off without disconnecting.
+    await page.locator(".bank-card .conn").click();
     await sleep(450);
     assert.match(await sheet().innerText(), /Show on Accounts Tab[\s\S]*Groceries Card/i);
     // Each account can be hidden from the Accounts sub-tab (Banks marks it), and shown again.
-    await sheet().locator(".acct-show i").click();
+    await sheet().locator(".acct-show i").first().click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, true);
-    assert.match(await sheet().locator(".acct-show").innerText(), /Hidden/);
-    assert.match(await page.locator(".bank-card .acct").innerText(), /Hidden/);
-    await sheet().locator(".acct-show i").click();
+    assert.match(await sheet().locator(".acct-show").first().innerText(), /Hidden/);
+    assert.match(await page.locator(".bank-card .acct").first().innerText(), /Hidden/);
+    await sheet().locator(".acct-show i").first().click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, undefined);
     await sheet().locator(".toggle").click();
@@ -249,6 +245,25 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.equal((await saved()).bank.items[0].accounts.acc1.nick, "Groceries Card", "nickname kept through a sync");
     assert.equal(lastToast(), "Up to date");
 
+    // Connecting the same bank again is undone (it would double every charge).
+    // (Here importing is off, so the syncs below only fetch balances.)
+    await page.click('[data-act="tab"][data-id="acct"]');
+    await page.click('[data-act="acctview"][data-id="banks"]');
+    await page.click('[data-act="bankconnect"]');
+    await sleep(2500);
+    assert.match(await page.locator(".layer .as-msg").innerText(), /Lakeside Credit Union is already connected/);
+    assert.equal(await page.locator(".layer:not(.closing) #imp").count(), 0, "not asked about importing");
+    assert.deepEqual((await saved()).bank.items.map(i => i.item_id), ["item1"]);
+    assert.ok(plaid.state.calls.includes("/item/remove"), "the new connection is removed at Plaid");
+    assert.ok(!ctx.keychain["envbudget.plaid.token.item2"], "and its key forgotten");
+    // It offers to add accounts to the existing connection instead: Plaid's account picker.
+    const shown = app.toasts.length;
+    await page.locator(".layer #add").click();
+    await sleep(2500);
+    assert.ok(app.toasts.slice(shown).includes("Accounts updated"), app.toasts.slice(shown).join(" | "));
+    const after = await saved();
+    assert.deepEqual(Object.keys(after.bank.items[0].accounts).sort(), ["acc1", "acc2"], "the new card is added to the same bank");
+    assert.equal(after.bank.items.length, 1);
     // Back on, then disconnect from the bank's page (with confirmation).
     await openBanks();
     await page.locator(".bank-card .conn").click();
