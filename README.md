@@ -43,12 +43,12 @@ If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chro
 
 ### Interactive mock
 
-`npm run mock` and open http://localhost:4173 to use the app on your computer: the real app from `src/` runs in the page with stand-ins for Scriptable, so what you see is what the phone runs.
+`npm run mock` and open http://localhost:4173 to use the app on your computer: the real app from `src/` runs in the page with stand-ins for Scriptable, so what you see is what the phone runs. The mock is shared with the other Scriptable apps and needs the [`scriptable-mock`](../scriptable-mock) folder next to this project; `mock/` here holds only Envelope Budget's parts (the fake Plaid and sample data).
 
 - **Phone:** the app at iPhone 13 mini size, with its safe areas and Scriptable's Close button. Mouse drags act as touches (swipe rows, hold to jiggle, pull down to sync, scrub the chart). Switch light/dark, or pretend it's another day.
 - **Widgets:** small, medium, large and the three Lock Screen widgets, drawn from the script's widget code and updated after every save. Type an envelope name as the Parameter.
 - **Fake Plaid:** keys can be anything. Sample data comes with a connected Chase card: earlier charges already sorted, Trader Joe's and Shell remembered, and a few new charges waiting in the Inbox. **Add a connected bank** adds another with a month of charges. To try the sign-in itself, connect from the app's Inbox: a fake Plaid sign-in page opens on the phone. Each bank in the panel can get new charges, refunds and card payments, post pending charges, edit or remove transactions, and fail with sign-in or bank errors. Pull down in the Inbox to sync.
-- **Data:** kept in the browser. Load sample data (with the bank), start empty, download data.json, or open a data.json from the phone.
+- **Data:** kept in the browser. Load sample data (with the bank), start empty, download data.json, or open a data.json from the phone. The Keychain panel shows the Plaid keys and bank tokens the app stores. **No internet** makes every request fail.
 
 Saving any file in `src/` restarts the app in the page and keeps your data. Errors name the file and line in `src/`. Nothing in the mock contacts the internet.
 
@@ -77,5 +77,5 @@ test/fixtures.js         sample data and the fixed date
 test/fakePlaid.js        fake Plaid API
 test/*.test.js           app, Plaid, widget, build and mock tests
 scripts/screenshots.js   screenshots of every screen, light and dark
-mock/                    interactive mock (server.js, sim.js, fake-plaid.js, …)
+mock/                    Envelope Budget's plugin for ../scriptable-mock (plugin.js, fake-plaid.js, …)
 ```

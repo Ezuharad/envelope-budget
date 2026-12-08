@@ -24,7 +24,7 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   // Fresh browser storage, and the mock's clock fixed at Nov 20, 2026.
-  await page.goto(url + "/mock/sim.css");
+  await page.goto(url + "/sim/sim.css");   // any page of the mock, to reach its storage
   await page.evaluate(() => localStorage.setItem("sim.settings", JSON.stringify({ clock: "fixed", date: "2026-11-20", scheme: "light" })));
   await page.goto(url);
   const app = page.frameLocator(".app-frame");
