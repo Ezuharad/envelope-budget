@@ -118,6 +118,8 @@ export interface Bank {
   ruleNames: Record<string, string>;
   /** merchantKey → the merchant's logo URL, from synced transactions. */
   logos?: Record<string, string>;
+  /** The Accounts sub-tab's order, as "itemId:accountId" (others after, in the bank's order). */
+  acctOrder?: string[];
   /** Files from 1.2–1.5 only: moved to Data.trash on load. */
   trash?: (Charge & { trashedAt: Timestamp })[];
 }

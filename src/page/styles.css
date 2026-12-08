@@ -55,10 +55,10 @@ place-items:center;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .del span{width:11px;height:2.5px;background:#fff;border-radius:2px;display:block}
 .grip{display:none;color:var(--ter);width:22px;flex:none}
 body.edit .del{display:grid}body.edit .grip{display:block}
-body.edit .env{animation:jiggle .25s ease-in-out infinite alternate}
-body.dragging .env{animation:none}
-body.dragging .env:not(.lifted){transition:transform .22s cubic-bezier(.2,.8,.2,1)}
-.env.lifted{z-index:5;box-shadow:0 16px 36px rgba(0,0,0,.28)}
+body.edit :is(.env,.acct-row){animation:jiggle .25s ease-in-out infinite alternate}
+body.dragging :is(.env,.acct-row){animation:none}
+body.dragging :is(.env,.acct-row):not(.lifted){transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.lifted{z-index:5;box-shadow:0 16px 36px rgba(0,0,0,.28)}
 @keyframes jiggle{from{transform:rotate(-.45deg)}to{transform:rotate(.45deg)}}
 .empty{text-align:center;color:var(--sec);padding:36px 20px}
 .empty svg{width:56px;height:56px;color:var(--ter);margin-bottom:8px}
@@ -295,11 +295,13 @@ justify-content:flex-start;gap:1px;transition:opacity .2s,filter .2s;text-shadow
 .acct-list .amt{flex:none;min-width:calc(var(--amt) + 2px)}
 .acct-row{min-height:64px}
 .acct-row .mask{font-weight:400;color:var(--sec)}
+.acct-meta{display:flex;white-space:nowrap;min-width:0}
+.acct-meta .bn{overflow:hidden;text-overflow:ellipsis;min-width:0}.acct-meta .rest{flex:none;white-space:pre}
 /* A card's bar is grey below the warning level. */
 .card-meter i.grey{background:rgba(120,120,128,.75)}
 @media (prefers-color-scheme:dark){.card-meter i.grey{background:rgba(235,235,245,.6)}}
 .acct-row.out .amt{color:var(--sec)}
-.acct-row:active{background:var(--fill)}
+body:not(.edit) .acct-row:active{background:var(--fill)}
 .badge.dot{min-width:10px;width:10px;height:10px;padding:0;top:0;left:22px}
 .alert-dot{position:relative;top:-6px;width:8px;height:8px;border-radius:50%;background:var(--red);flex:none}
 .acct-facts{margin-top:18px}

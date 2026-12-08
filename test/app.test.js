@@ -1092,6 +1092,39 @@ test("tabs: dragging along the tab bar switches tabs as the finger passes over t
   assert.equal(await page.locator("h1.large").first().innerText(), "Expenses");
 }));
 
+test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", () => withApp(async ({ page, saved }) => {
+  await page.click('[data-act="tab"][data-id="acct"]');
+  await sleep(300);
+  const names = () => page.locator(".acct-row .name").evaluateAll(e => e.map(x => x.firstChild.textContent));
+  assert.deepEqual(await names(), ["Checking", "Savings", "Card"]);
+  // Hold Savings, then drag it above Checking.
+  const r = await page.locator('.acct-row[data-id="i:s"]').boundingBox(), y = r.y + r.height / 2;
+  await touch(page, '.acct-row[data-id="i:s"]', [[200, y], ...[1, 2, 3, 4, 5, 6].map(i => [200, y - i * 15])], 500);
+  await sleep(500);
+  assert.deepEqual(await names(), ["Savings", "Checking", "Card"]);
+  assert.deepEqual((await saved()).bank.acctOrder, ["i:s", "i:c", "i:k"]);
+  assert.equal(await page.locator("body.edit").count(), 1, "jiggling");
+  await page.locator('.acct-row[data-id="i:c"]').click({ force: true });
+  assert.equal(await page.locator(".layer").count(), 0, "tapping while jiggling opens nothing");
+  // ⊖ asks, then hides.
+  await page.locator('.acct-row[data-id="i:c"] .del').click({ force: true });
+  await sleep(400);
+  await page.locator(".layer #yes").click();
+  await sleep(400);
+  assert.deepEqual(await names(), ["Savings", "Card"]);
+  assert.equal((await saved()).bank.items[0].accounts.c.hidden, true);
+  await page.click("#editBtn");
+  assert.equal(await page.locator("body.edit").count(), 0);
+}, { keychain: KEYS, data: (() => {
+  const d = makeData();
+  const bal = c => ({ current: c, available: c, limit: null });
+  d.bank = { items: [{ item_id: "i", name: "Bank", since: "2026-11-01", cursor: "x", lastSync: Date.now(), error: null, accounts: {
+    c: { name: "Checking", type: "depository", bal: bal(100000) }, s: { name: "Savings", type: "depository", bal: bal(500000) },
+    k: { name: "Card", type: "credit", bal: { current: 20000, available: 480000, limit: 500000 } } } }],
+    inbox: [], ignored: [], rules: {}, ruleNames: {} };
+  return d;
+})() }));
+
 test("envelopes: the bars line up however long each amount is", async () => {
   const data = makeData();
   data.expenses = data.expenses.filter(x => x.env !== "h");    // Household: nothing spent ($100.00 left)

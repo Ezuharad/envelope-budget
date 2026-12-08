@@ -1,4 +1,7 @@
-// Hold an envelope to jiggle, then drag to reorder.
+// Hold an envelope (or an account, on the Accounts tab) to jiggle, then drag
+// to reorder. Accounts move only within their group (Cash, Credit Cards…):
+// each group is its own list.
+import { saveAcctOrder } from "./accounts.js";
 import { setEdit, suppressTaps } from "./actions.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
@@ -7,11 +10,12 @@ import { active } from "./model.js";
 import { render, state } from "./render.js";
 
 let drag = null;
+const ROWS = "#envList .env, .acct-list .acct-row";
 // Called once at start.
 export function initDrag() {
   document.addEventListener("touchstart", e => {
     if (e.touches.length > 1) { cancelPress(); return; }
-    const row = targetOf(e).closest("#envList .env");
+    const row = targetOf(e).closest(ROWS);
     if (!row || targetOf(e).closest(".del")) return;
     const t = e.touches[0];
     drag = { row, sx: t.clientX, sy: t.clientY, cy: t.clientY, scroll0: scrollY, active: false, timer: 0 };
@@ -38,7 +42,7 @@ export function initDrag() {
 function cancelPress() { if (drag && !drag.active) { clearTimeout(drag.timer); drag = null; } }
 
 function startDrag() {
-  const rows = [...document.querySelectorAll("#envList .env")];
+  const rows = /** @type {HTMLElement[]} */ ([...drag.row.parentElement.children].filter(r => r.matches(ROWS)));
   drag.rows = rows;
   drag.index = drag.target = rows.indexOf(drag.row);
   drag.mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + scrollY + b.height / 2; });
@@ -85,14 +89,22 @@ function endPress() {
   if (!drag) return;
   clearTimeout(drag.timer);
   if (drag.active) {
-    const { row, index, target, pitch } = drag;
+    const { row, index, target, pitch, rows } = drag;
     cancelAnimationFrame(drag.raf);
     row.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s";
     row.style.transform = `translateY(${(target - index) * pitch}px)`;
     row.classList.remove("lifted");
     setTimeout(() => {
       document.body.classList.remove("dragging");
-      if (target !== index) {
+      if (target !== index && row.classList.contains("acct-row")) {
+        // Every account in the order shown, with this one moved.
+        const all = [...document.querySelectorAll(".acct-list .acct-row")].map(r => /** @type {HTMLElement} */ (r).dataset.id);
+        const group = rows.map(r => r.dataset.id), moved = group.splice(index, 1)[0];
+        group.splice(target, 0, moved);
+        const start = all.indexOf(rows[0].dataset.id);
+        all.splice(start, group.length, ...group);
+        saveAcctOrder(all);
+      } else if (target !== index) {
         const list = active();
         const [moved] = list.splice(index, 1);
         list.splice(target, 0, moved);

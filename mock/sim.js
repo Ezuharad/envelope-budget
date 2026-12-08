@@ -669,9 +669,10 @@ function addConnectedBank(d, { name, sortedHistory = false } = {}) {
   const day = n => { const t = simNow(); t.setDate(t.getDate() - n); return ymd(t); };
   d.bank = Object.assign({ items: [], inbox: [], ignored: [], rules: {}, ruleNames: {} }, d.bank || {});
   name = name || BANKS.slice(2).concat(BANKS).find(b => !d.bank.items.some(i => i.name === b)) || "Bank";
-  // The sample bank also has a checking account, so the Accounts tab shows cash too.
+  // The sample bank also has checking and savings accounts, so the Accounts tab shows cash too (and has two to rearrange).
   const it = plaid.createItem({ name, accounts: [{ name: "Credit Card", mask: String(4000 + Math.floor(Math.random() * 6000)), type: "credit" },
-    ...(sortedHistory ? [{ name: "Checking", mask: String(1000 + Math.floor(Math.random() * 3000)), type: "depository" }] : [])], exchanged: true });
+    ...(sortedHistory ? [{ name: "Checking", mask: String(1000 + Math.floor(Math.random() * 3000)), type: "depository" },
+      { name: "Savings", mask: String(1000 + Math.floor(Math.random() * 3000)), type: "depository" }] : [])], exchanged: true });
   const acc = it.accounts[0];
   let cursor = "", lastSync = 0;
 

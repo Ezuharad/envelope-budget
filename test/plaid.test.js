@@ -167,7 +167,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await page.click('[data-act="tab"][data-id="acct"]');
     await sleep(300);
     assert.equal(await page.locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
-    assert.match(await page.locator(".acct-row").innerText(), /Mastercard[\s\S]*Lakeside Credit Union · \$5,000\.00 limit[\s\S]*\$412\.30/);
+    assert.match(await page.locator(".acct-row").innerText(), /Mastercard[\s\S]*Lakeside Credit Union\s*· \$5,000 limit[\s\S]*\$412\.30/);
     // Left out of the totals from its page, and given a nickname.
     await page.click(".acct-row");
     await sleep(450);
@@ -200,11 +200,12 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     // Its page: accounts, and importing can be turned off without disconnecting.
     await page.locator(".bank-card .acct").click();
     await sleep(450);
-    assert.match(await sheet().innerText(), /Accounts[\s\S]*Groceries Card/i);
+    assert.match(await sheet().innerText(), /Show on Accounts Tab[\s\S]*Groceries Card/i);
     // Each account can be hidden from the Accounts sub-tab (Banks marks it), and shown again.
     await sheet().locator(".acct-show i").click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, true);
+    assert.match(await sheet().locator(".acct-show").innerText(), /Hidden/);
     assert.match(await page.locator(".bank-card .acct").innerText(), /Hidden/);
     await sheet().locator(".acct-show i").click();
     await sleep(300);

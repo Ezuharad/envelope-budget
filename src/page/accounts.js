@@ -21,13 +21,17 @@ import { openSheet } from "./sheets.js";
 // investments: shown, never counted).
 /** @param {Account} a @returns {"cash" | "card" | "other"} */
 const kindOf = a => a.type === "depository" ? "cash" : a.type === "credit" ? "card" : "other";
-// Every account shown (not hidden), with its bank.
+// Every account shown (not hidden), with its bank, in your order (hold to
+// rearrange; bank.acctOrder), then any new ones in the bank's order.
 /** @returns {{ it: BankItem, id: string, a: Account, kind: "cash" | "card" | "other" }[]} */
 function allAccounts() {
   const out = [];
   for (const it of bank.items) for (const [id, a] of Object.entries(it.accounts)) if (!a.hidden) out.push({ it, id, a, kind: kindOf(a) });
-  return out;
+  const order = bank.acctOrder || [], pos = x => { const k = order.indexOf(acctKey(x.it.item_id, x.id)); return k < 0 ? order.length : k; };
+  return out.map((x, i) => ({ x, i })).sort((p, q) => pos(p.x) - pos(q.x) || p.i - q.i).map(p => p.x);
 }
+// After a drag: the accounts in the order shown (every group), as keys.
+export function saveAcctOrder(keys) { bank.acctOrder = keys; save(); }
 // A bank account's money: what's available (after pending charges) if the
 // bank says, else the balance. A card's: what's owed.
 const amountOf = (a, kind) => {
@@ -41,7 +45,8 @@ const findAcct = key => { const [itemId, id] = key.split(":"); const it = bankIt
 export const acctView = () => state.acctView || "accounts";
 export function accountsTabHTML() {
   const v = acctView();
-  return title("Accounts") + `<div class="seg exp-seg" id="acctSeg">
+  const done = `<button class="link bold" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>`;
+  return title("Accounts", v === "accounts" ? done : "") + `<div class="seg exp-seg" id="acctSeg">
         <button data-act="acctview" data-id="accounts" class="${v === "accounts" ? "on" : ""}" aria-label="Accounts">${I.card}</button>
         <button data-act="acctview" data-id="banks" class="${v === "banks" ? "on" : ""}" aria-label="Banks">${I.bank}${signInNeeded(data) ? `<i class="alert-dot"></i>` : ""}</button></div>
       ${v === "banks" ? banksBody() : accountsBody()}`;
@@ -70,14 +75,20 @@ function accountsBody() {
     // (red); below it the bar is grey and the amount plain: green would read
     // as money you have.
     const tone = kind === "card" ? cardTone(a, pct) : "", t = tone === "green" ? "" : tone, used = kind === "card" ? cardUsed(a) : null;
-    const meta = [esc(it.name), kind === "card" && lim ? `${fmt(lim)} limit` : "", out ? "Not in totals" : ""].filter(Boolean).join(" · ");
-    return `<div class="row acct-row${out ? " out" : ""}" data-act="acct" data-id="${esc(acctKey(it.item_id, id))}">
+    // Under the name: the bank (shortened with "…" if it doesn't fit), then
+    // the limit and "Not in totals", which always show in full.
+    const rest = [kind === "card" && lim ? `${fmt(lim, true)} limit` : "", out ? "Not in totals" : ""].filter(Boolean).map(x => " · " + x).join("");
+    const meta = `<span class="bn">${esc(it.name)}</span>${rest ? `<span class="rest">${rest}</span>` : ""}`;
+    const key = esc(acctKey(it.item_id, id));
+    return `<div class="row acct-row${out ? " out" : ""}" data-act="acct" data-id="${key}">
+          <button class="del" data-act="accthide" data-id="${key}" aria-label="Hide ${esc(acctName(a))}"><span></span></button>
           <div class="main">
             <div class="name">${esc(acctName(a))}${a.mask ? `<span class="mask"> ••${esc(a.mask)}</span>` : ""}</div>
             ${used != null ? `<div class="meter card-meter"><i class="${t || "grey"}" style="width:${Math.min(100, used * 100)}%"></i></div>` : ""}
-            <div class="meta">${meta}</div>
+            <div class="meta acct-meta">${meta}</div>
           </div>
           <div class="amt ${out ? "" : t}">${v == null ? "—" : fmt(v)}${kind === "card" ? "<small>owed</small>" : ""}</div>
+          <div class="grip">${I.grip}</div>
         </div>`;
   };
   const group = (kind, name) => {
@@ -91,6 +102,22 @@ function accountsBody() {
         <div class="hero-lines"><div><span>Cash</span><b>${fmt(cash)}</b></div><div><span>Owed</span><b>${fmt(owed)}</b></div></div>
       </section>
       ${group("cash", "Cash")}${group("card", "Credit Cards")}${group("other", "Other")}`;
+}
+
+// The ⊖ in jiggle mode: hide an account (Plaid can't remove one account
+// from a bank). The switch on its bank's page brings it back.
+export function confirmHide(key) {
+  const f = findAcct(key); if (!f) return;
+  const { sheet, close } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>Hide “${esc(acctName(f.a))}”?</b>It leaves this list and its totals. Its bank's page in Banks can show it again.</div>
+      <button class="as-btn danger" id="yes">Hide Account</button></div>
+      <button class="as-btn cancel" id="no">Cancel</button>`, "as");
+  $("#no", sheet).onclick = close;
+  $("#yes", sheet).onclick = () => {
+    f.a.hidden = true;
+    if (!allAccounts().length) state.edit = false;
+    save(); close(); render();
+  };
 }
 
 // One account: its nickname, balances, its bank, and Count in Totals.

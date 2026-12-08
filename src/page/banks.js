@@ -42,10 +42,10 @@ export function bankSheet(id) {
       <div class="group"><div class="conn"><span class="bank-ico">${I.bank}</span><div class="main">
         <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
         ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
-      <div class="form-title">Accounts</div>
+      <div class="form-title">Show on Accounts Tab</div>
       <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<label class="conn acct-show"><div class="main">
         <div class="acct-name">${esc(acctName(a))}</div>
-        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div>
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}<span class="hid">${a.hidden ? " · Hidden" : ""}</span></div></div>
         <input type="checkbox" data-show="${esc(acc)}" aria-label="Show ${esc(acctName(a))}" ${a.hidden ? "" : "checked"}><i></i></label>`).join("")
       || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
       <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
@@ -55,6 +55,7 @@ export function bankSheet(id) {
   sheet.addEventListener("change", e => {
     const k = e.target.dataset && e.target.dataset.show, a = k && it.accounts[k]; if (!a) return;
     if (e.target.checked) delete a.hidden; else a.hidden = true;
+    e.target.closest(".acct-show").querySelector(".hid").textContent = a.hidden ? " · Hidden" : "";
     save(); render();
   });
   $("#on", sheet).onchange = e => {

@@ -1,5 +1,5 @@
 // Jiggle mode and what every tap does (data-act).
-import { accountSheet } from "./accounts.js";
+import { accountSheet, confirmHide } from "./accounts.js";
 import { connectBank, finishPending } from "./bank.js";
 import { bankSheet } from "./banks.js";
 import { mountBreakdown, mountCalendar, mountHist, pickedNow } from "./charts.js";
@@ -62,8 +62,9 @@ export const actions = {
   bankreconnect: id => connectBank(id),
   bankfinish: () => finishPending(),
   expview: id => inPlace(() => { state.expView = id; render(); }),
-  acctview: id => inPlace(() => { state.acctView = id; render(); }),
-  acct: id => accountSheet(id),
+  acctview: id => inPlace(() => { state.acctView = id; state.edit = false; render(); }),
+  acct: id => { if (!state.edit) accountSheet(id); },
+  accthide: id => confirmHide(id),
   sort: id => sortSheet(id),
   expedit: id => { const x = data.expenses.find(e => e.id === id); if (x) expenseSheet(x.env, x); },
   qclear: () => { state.archQuery = ""; render(); },
