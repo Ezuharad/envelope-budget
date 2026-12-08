@@ -1125,6 +1125,11 @@ test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", 
   return d;
 })() }));
 
+test("envelopes: the line under each bar says what the amounts are", () => withApp(async ({ page }) => {
+  for (const t of await page.locator("#envList .env .meta").allInnerTexts())
+    assert.match(t, /^\$[\d,]+\.\d\d spent of \$[\d,]+\.\d\d$/);
+}));
+
 test("envelopes: the bars line up however long each amount is", async () => {
   const data = makeData();
   data.expenses = data.expenses.filter(x => x.env !== "h");    // Household: nothing spent ($100.00 left)

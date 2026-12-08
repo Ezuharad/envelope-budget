@@ -78,6 +78,19 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await page.locator(".layer #imp").click();
     await sleep(2500);
     assert.equal(ctx.safariOpened, 1);
+    assert.equal((await saved()).bank.items[0].institution_id, "ins_lakeside");
+    // Connecting the same bank again is undone (it would double every charge).
+    await page.click('[data-act="tab"][data-id="acct"]');
+    await page.click('[data-act="acctview"][data-id="banks"]');
+    await page.click('[data-act="bankconnect"]');
+    await sleep(2500);
+    assert.equal(lastToast(), "Lakeside Credit Union is already connected");
+    assert.equal(await page.locator(".layer:not(.closing) #imp").count(), 0, "not asked about importing");
+    assert.deepEqual((await saved()).bank.items.map(i => i.item_id), ["item1"]);
+    assert.ok(plaid.state.calls.includes("/item/remove"), "the new connection is removed at Plaid");
+    assert.ok(!ctx.keychain["envbudget.plaid.token.item2"], "and its key forgotten");
+    await page.click('[data-act="tab"][data-id="arch"]');
+    await page.click('[data-act="expview"][data-id="inbox"]');
     // Last month's charge and the card payment are skipped.
     assert.deepEqual((await inboxNames()).sort(), ["Amazon", "Shell", "Trader Joe's"]);
     assert.equal(await page.locator(".badge").innerText(), "3");
@@ -172,6 +185,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     d = await saved();
     assert.deepEqual(d.bank.items[0].accounts.acc1.bal, { current: 41230, available: 458770, limit: 500000 });
     await page.click('[data-act="tab"][data-id="acct"]');
+    await page.click('[data-act="acctview"][data-id="accounts"]');
     await sleep(300);
     assert.equal(await page.locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
     assert.match(await page.locator(".acct-row").innerText(), /Mastercard[\s\S]*Lakeside Credit Union\s*· \$5,000 limit[\s\S]*\$412\.30/);

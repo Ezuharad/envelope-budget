@@ -19,7 +19,7 @@ function tx(id, cents, merchant, date, extra = {}) {
 
 function createFakePlaid() {
   // balance: what the card owes, in dollars, as /accounts/get reports it.
-  const state = { calls: [], updateMode: false, syncError: null, balance: 412.3 };
+  const state = { calls: [], updateMode: false, syncError: null, balance: 412.3, exchanges: 0 };
   const pages = {
     "": {
       added: [
@@ -57,10 +57,11 @@ function createFakePlaid() {
           ? { link_sessions: [{ finished_at: "now" }] }
           : { link_sessions: [{ finished_at: "now", results: { item_add_results: [{
               public_token: "public-token",
-              institution: { name: "Lakeside Credit Union" },
+              institution: { name: "Lakeside Credit Union", institution_id: "ins_lakeside" },
               accounts: [{ id: "acc1", name: "Mastercard", mask: "1234", type: "credit" }],
             }] } }] };
-      case "/item/public_token/exchange": return { access_token: "access-token", item_id: "item1" };
+      // Each connection is a new item (item1, item2, …), like Plaid.
+      case "/item/public_token/exchange": return { access_token: "access-token", item_id: "item" + ++state.exchanges };
       case "/transactions/sync": {
         if (b.access_token !== "access-token") return { error_code: "INVALID_ACCESS_TOKEN", error_message: "bad token" };
         if (state.syncError) return state.syncError;

@@ -164,15 +164,35 @@ function afterConnect(r, itemId) {
     save(); toast("Reconnected"); syncBank(); return;
   }
   if (r.item_id) {
+    const dup = !bankItem(r.item_id) && alreadyConnected(r);
+    if (dup) {
+      // The same accounts twice would mean every charge and balance twice:
+      // undo the new connection and keep the one there is.
+      plaid("remove", { itemId: r.item_id }).catch(() => {});
+      toast(`${dup.name} is already connected`);
+      state.tab = "acct"; state.acctView = "banks"; render();
+      return;
+    }
     if (!bankItem(r.item_id)) {
       /** @type {Record<string, import("../shared/types").Account>} */
       const accounts = {};
       for (const a of r.accounts || []) accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };   // balances come with the first sync
-      bank.items.push({ item_id: r.item_id, name: r.name, since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
+      bank.items.push({ item_id: r.item_id, name: r.name, ...(r.institution_id ? { institution_id: r.institution_id } : {}),
+        since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
     }
     save();
     askImport(r.item_id);   // names the bank, so no "Connected" toast (it would cover the buttons)
   }
+}
+// A new connection to a bank that's already connected (same bank, and any
+// of the same accounts: same last four digits and type, or the same name if
+// there are no digits): the existing bank, or null. A second login at the
+// same bank, with other accounts, is fine.
+function alreadyConnected(r) {
+  const same = (x, y) => x.type === y.type && (x.mask && y.mask ? x.mask === y.mask : x.name === y.name);
+  return bank.items.find(it =>
+    (it.institution_id && r.institution_id ? it.institution_id === r.institution_id : it.name === r.name)
+    && (r.accounts || []).some(a => Object.values(it.accounts).some(b => same(a, b)))) || null;
 }
 // A newly connected bank: import its charges into the Inbox, or only show
 // its balances (importing off, as on its page)? One has to be picked.

@@ -31,7 +31,7 @@ export function envHTML() {
           <div class="main">
             <div class="name">${dot(e)}${esc(e.name)}</div>
             ${meter(spent, budget, tone(left, budget, y, m, paced(e)))}
-            <div class="meta">${sp ? `${fmt(Math.abs(left))} ${left < 0 ? "over" : "left"} of ${fmt(budget)}` : `${fmt(spent)} of ${fmt(budget)}`}</div>
+            <div class="meta">${sp ? `${fmt(Math.abs(left))} ${left < 0 ? "over" : "left"} of ${fmt(budget)}` : `${fmt(spent)} spent of ${fmt(budget)}`}</div>
           </div>
           <div class="amt ${tone(left, budget, y, m, paced(e))}">${sp ? fmt(spent) : fmt(left)}<small>${sp ? "spent" : left < 0 ? "over" : "left"}</small></div>
           <div class="grip">${I.grip}</div>

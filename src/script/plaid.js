@@ -76,6 +76,7 @@ export const PLAID = {
         return {
           item_id: ex.item_id,
           name: (add.institution && add.institution.name) || "Bank",
+          institution_id: (add.institution && add.institution.institution_id) || null,
           accounts: (add.accounts || []).map(a => ({ account_id: a.id, name: a.name, mask: a.mask, type: a.type })),
         };
       }

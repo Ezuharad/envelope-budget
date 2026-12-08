@@ -85,6 +85,8 @@ export interface PlaidError {
 export interface BankItem {
   item_id: string;
   name: string;
+  /** Plaid's id for the bank (connections from 2.10 on), to spot connecting it twice. */
+  institution_id?: string;
   /** Charges dated before this aren't imported. */
   since: DayString;
   /** Where the next sync carries on from. */

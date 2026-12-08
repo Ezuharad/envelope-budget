@@ -93,7 +93,7 @@ export class FakePlaid {
         const it = this.item(l.newItemId);
         return { link_sessions: [{ link_session_id: "s", started_at: at, finished_at: at, results: { item_add_results: [{
           public_token: l.publicToken,
-          institution: { name: it.name, institution_id: "ins_fake" },
+          institution: { name: it.name, institution_id: "ins_" + it.name.toLowerCase().replace(/\W+/g, "_") },
           accounts: it.accounts.map(a => ({ id: a.account_id, name: a.name, mask: a.mask, type: a.type, subtype: a.type === "credit" ? "credit card" : "checking" })),
         }] } }] };
       }
