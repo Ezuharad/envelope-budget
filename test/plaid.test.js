@@ -201,6 +201,14 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await page.locator(".bank-card .acct").click();
     await sleep(450);
     assert.match(await sheet().innerText(), /Accounts[\s\S]*Groceries Card/i);
+    // Each account can be hidden from the Accounts sub-tab (Banks marks it), and shown again.
+    await sheet().locator(".acct-show i").click();
+    await sleep(300);
+    assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, true);
+    assert.match(await page.locator(".bank-card .acct").innerText(), /Hidden/);
+    await sheet().locator(".acct-show i").click();
+    await sleep(300);
+    assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, undefined);
     await sheet().locator(".toggle").click();
     await sleep(300);
     d = await saved();
@@ -209,6 +217,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     const syncs = () => plaid.state.calls.filter(c => c === "/transactions/sync").length;
     const balanceCalls = () => plaid.state.calls.filter(c => c === "/accounts/get").length;
     const n0 = syncs(), b0 = balanceCalls();
+    plaid.state.balance = 99.5;
     await closeSheets();
     await pullToSync(page);
     assert.equal(syncs(), n0, "no charges imported while importing is off");

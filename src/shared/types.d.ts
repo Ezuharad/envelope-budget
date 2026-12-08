@@ -72,6 +72,8 @@ export interface Account {
   total?: boolean;
   /** A name you gave it, shown instead of the bank's name for it. */
   nick?: string;
+  /** Hidden from the Accounts sub-tab and its totals (Banks still lists it). Its charges still import. */
+  hidden?: boolean;
 }
 
 export interface PlaidError {

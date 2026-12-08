@@ -85,9 +85,11 @@ export const PLAID = {
   },
 
   // Pull everything new since each item's cursor. Only the fields the app
-  // uses are passed back to the page. Items with balancesOnly (importing
-  // turned off) only get their accounts and balances (/accounts/get, free),
-  // and their cursor stays where it is.
+  // uses are passed back to the page. Accounts and balances come from
+  // /accounts/get (free): a sync only lists the accounts that have charges
+  // in it, so a card with none would never get a balance. Items with
+  // balancesOnly (importing turned off) only get those, and their cursor
+  // stays where it is.
   async sync({ items }) {
     const cents = v => typeof v === "number" ? Math.round(v * 100) : null;
     const slimAcct = a => ({ account_id: a.account_id, name: a.name, mask: a.mask, type: a.type,
@@ -126,6 +128,9 @@ export const PLAID = {
             cursor = r.next_cursor; res.next_cursor = r.next_cursor;
             more = r.has_more;
           }
+          // Every account's balance, not just those with new charges (the
+          // sync's own list is kept if this fails).
+          try { res.accounts = ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct); } catch (e) {}
           out.push(res); break;
         } catch (e) {
           if (e && e.error_code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" && attempt++ < 3) continue;

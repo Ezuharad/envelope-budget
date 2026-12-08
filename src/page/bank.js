@@ -104,13 +104,13 @@ function mergeSync(it, res) {
 }
 
 // Accounts' names and balances from a sync, keeping what the app adds
-// (Count in Totals, nickname).
+// (Count in Totals, nickname, hidden).
 /** @param {import("../shared/types").BankItem} it @param {import("../shared/types").SyncResult["accounts"]} [list] */
 function updateAccounts(it, list) {
   for (const a of list || []) {
     const old = it.accounts[a.account_id] || /** @type {Partial<import("../shared/types").Account>} */ ({});
     it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type,
-      ...(a.bal ? { bal: a.bal } : old.bal ? { bal: old.bal } : {}), ...(old.total === false ? { total: false } : {}), ...(old.nick ? { nick: old.nick } : {}) };
+      ...(a.bal ? { bal: a.bal } : old.bal ? { bal: old.bal } : {}), ...(old.total === false ? { total: false } : {}), ...(old.nick ? { nick: old.nick } : {}), ...(old.hidden ? { hidden: true } : {}) };
   }
 }
 

@@ -113,9 +113,10 @@ export function cardTone(a, warnPct) {
   if (u >= 1 - 1e-9) return "red";
   return warnPct > 0 && u * 100 >= warnPct - 1e-9 ? "orange" : "green";
 }
-// A credit card (of a bank still connected) at or past the warning level: the widget's card alert.
+// A credit card at or past the warning level (counted in totals, not
+// hidden): the widget's card alert.
 /** @param {Data} d */
 export function cardAlert(d) {
   const pct = cardWarnPct(d), items = (d.bank && d.bank.items) || [];
-  return items.some(it => Object.values(it.accounts || {}).some(a => a.type === "credit" && a.total !== false && cardTone(a, pct) !== "green"));
+  return items.some(it => Object.values(it.accounts || {}).some(a => a.type === "credit" && a.total !== false && !a.hidden && cardTone(a, pct) !== "green"));
 }

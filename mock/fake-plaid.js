@@ -119,7 +119,9 @@ export class FakePlaid {
         const page = this.coalesce(it.log.slice(start, end));
         it.synced = end;
         this.save();
-        return { ...page, next_cursor: String(end), has_more: end < it.log.length, accounts: this.accounts(it), transactions_update_status: "HISTORICAL_UPDATE_COMPLETE" };
+        // Like Plaid: only the accounts with transactions in this page.
+        const inPage = new Set([...page.added, ...page.modified].map(t => t.account_id));
+        return { ...page, next_cursor: String(end), has_more: end < it.log.length, accounts: this.accounts(it).filter(a => inPage.has(a.account_id)), transactions_update_status: "HISTORICAL_UPDATE_COMPLETE" };
       }
 
       case "/accounts/get": {

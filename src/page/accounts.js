@@ -21,11 +21,11 @@ import { openSheet } from "./sheets.js";
 // investments: shown, never counted).
 /** @param {Account} a @returns {"cash" | "card" | "other"} */
 const kindOf = a => a.type === "depository" ? "cash" : a.type === "credit" ? "card" : "other";
-// Every account, with its bank.
+// Every account shown (not hidden), with its bank.
 /** @returns {{ it: BankItem, id: string, a: Account, kind: "cash" | "card" | "other" }[]} */
 function allAccounts() {
   const out = [];
-  for (const it of bank.items) for (const [id, a] of Object.entries(it.accounts)) out.push({ it, id, a, kind: kindOf(a) });
+  for (const it of bank.items) for (const [id, a] of Object.entries(it.accounts)) if (!a.hidden) out.push({ it, id, a, kind: kindOf(a) });
   return out;
 }
 // A bank account's money: what's available (after pending charges) if the
@@ -59,7 +59,7 @@ function banksBody() { return noBanks() || pendingBanner() + banksHTML(); }
 function accountsBody() {
   const none = noBanks(); if (none) return none;
   const list = allAccounts();
-  if (!list.length) return pendingBanner() + `<div class="empty">${I.card}<b>No accounts yet</b>They show up after the next sync.</div>`;
+  if (!list.length) return pendingBanner() + `<div class="empty">${I.card}<b>No accounts yet</b>${bank.items.some(it => Object.keys(it.accounts).length) ? "All hidden" : "They show up after the next sync."}</div>`;
   const sumOf = kind => list.filter(x => x.kind === kind && counted(x.a)).reduce((t, x) => t + (amountOf(x.a, kind) || 0), 0);
   const cash = sumOf("cash"), owed = sumOf("card"), net = cash - owed, pct = cardWarnPct(data);
   // Every amount gets the width of the longest one, so the bars line up.

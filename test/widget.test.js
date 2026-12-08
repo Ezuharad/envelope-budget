@@ -188,6 +188,8 @@ test("widgets warn when a credit card reaches its warning level (Settings), not 
   assert.equal(await cardIcon(withCard(100000, 0)), true, "at the limit, even with the warning off");
   const out = withCard(50000); out.bank.items[0].accounts.c.total = false;
   assert.equal(await cardIcon(out), false, "a card left out of the totals doesn't warn");
+  const hid = withCard(50000); hid.bank.items[0].accounts.c.hidden = true;
+  assert.equal(await cardIcon(hid), false, "nor does a hidden one");
 });
 
 test("widget bars can show money spent", async () => {

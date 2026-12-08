@@ -18,7 +18,8 @@ function tx(id, cents, merchant, date, extra = {}) {
 }
 
 function createFakePlaid() {
-  const state = { calls: [], updateMode: false, syncError: null };
+  // balance: what the card owes, in dollars, as /accounts/get reports it.
+  const state = { calls: [], updateMode: false, syncError: null, balance: 412.3 };
   const pages = {
     "": {
       added: [
@@ -66,13 +67,14 @@ function createFakePlaid() {
         const p = pages[b.cursor || ""];
         return {
           added: p.added, modified: p.modified, removed: p.removed, next_cursor: p.next, has_more: false,
-          accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: 412.3, available: 4587.7, limit: 5000 } }],
+          // Like Plaid: only accounts with transactions in this response (and an out-of-date balance).
+          accounts: p.added.length || p.modified.length ? [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: 1, available: 4999, limit: 5000 } }] : [],
           transactions_update_status: "HISTORICAL_UPDATE_COMPLETE",
         };
       }
       case "/accounts/get":
         if (b.access_token !== "access-token") return { error_code: "INVALID_ACCESS_TOKEN", error_message: "bad token" };
-        return { accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: 99.5, available: 4900.5, limit: 5000 } }] };
+        return { accounts: [{ account_id: "acc1", name: "Mastercard", mask: "1234", type: "credit", balances: { current: state.balance, available: 5000 - state.balance, limit: 5000 } }] };
       case "/item/remove": return {};
     }
     return { error_code: "UNKNOWN_ENDPOINT", error_message: path };

@@ -23,14 +23,15 @@ export function banksHTML() {
         <button class="conn" data-act="bank" data-id="${it.item_id}"><span class="bank-ico">${I.bank}</span>
           <div class="main"><div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div></div>
           <span class="disclosure">${I.disc}</span></button>
-        ${Object.values(it.accounts).map(a => `<button class="acct" data-act="bank" data-id="${it.item_id}">
-          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(acctName(a))}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}</div></div>
+        ${Object.values(it.accounts).map(a => `<button class="acct${a.hidden ? " hidden-acct" : ""}" data-act="bank" data-id="${it.item_id}">
+          <span class="acct-ico">${I.card}</span><div class="main"><div class="acct-name">${esc(acctName(a))}</div><div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${a.hidden ? " · Hidden" : ""}</div></div>
           <span class="disclosure">${I.disc}</span></button>`).join("")}
       </div>`;
   }).join("") + `<button class="add-btn" data-act="bankconnect">Connect Another</button>`;
 }
 
-// One bank: its accounts, importing on/off, reconnect and disconnect.
+// One bank: its accounts (each with a switch to show or hide it on the
+// Accounts sub-tab), importing on/off, reconnect and disconnect.
 export function bankSheet(id) {
   const it = bankItem(id); if (!it) return;
   const st = bankStatus(it), bad = it.error && needsLogin(it.error.error_code);
@@ -42,14 +43,20 @@ export function bankSheet(id) {
         <div class="name">${esc(it.name)}</div><div class="meta ${st.bad ? "neg" : ""}">${esc(st.text)}</div>
         ${sm ? `<div class="meta">Charges from ${MONTHS[sm - 1].slice(0, 3)} ${sd} on</div>` : ""}</div></div></div>
       <div class="form-title">Accounts</div>
-      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<div class="conn"><div class="main">
+      <div class="group">${Object.entries(it.accounts).map(([acc, a]) => `<label class="conn acct-show"><div class="main">
         <div class="acct-name">${esc(acctName(a))}</div>
-        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div></div>`).join("")
+        <div class="meta">${acctType(a.type)}${a.mask ? " ••" + esc(a.mask) : ""}${waiting(acc) ? ` · ${waiting(acc)} to sort` : ""}</div></div>
+        <input type="checkbox" data-show="${esc(acc)}" aria-label="Show ${esc(acctName(a))}" ${a.hidden ? "" : "checked"}><i></i></label>`).join("")
       || `<div class="conn"><div class="meta">None yet</div></div>`}</div>
       <label class="toggle" style="margin-top:22px"><span>Import New Charges</span><input type="checkbox" id="on" ${it.disabled ? "" : "checked"}><i></i></label>
       ${bad ? `<button class="add-btn" id="reconnect">Reconnect</button>` : ""}
       <button class="danger-btn" id="unlink" style="margin-top:14px">Disconnect</button>`);
   $("#done", sheet).onclick = close;
+  sheet.addEventListener("change", e => {
+    const k = e.target.dataset && e.target.dataset.show, a = k && it.accounts[k]; if (!a) return;
+    if (e.target.checked) delete a.hidden; else a.hidden = true;
+    save(); render();
+  });
   $("#on", sheet).onchange = e => {
     if (e.target.checked) delete it.disabled; else it.disabled = true;
     save(); render();
