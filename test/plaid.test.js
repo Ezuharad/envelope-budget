@@ -69,6 +69,13 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
 
     // Connect: hosted Plaid page opens in Safari, then the first sync runs.
     await page.click('.pill[data-act="bankconnect"]');
+    // Asked whether to import its charges (it can't be dismissed without picking).
+    await page.locator(".layer #imp").waitFor({ timeout: 5000 });
+    assert.match(await page.locator(".layer .as-msg").innerText(), /Import charges from Lakeside Credit Union\?/);
+    await page.locator(".layer .backdrop").click({ force: true });
+    await sleep(300);
+    assert.equal(await page.locator(".layer:not(.closing) #imp").count(), 1, "still asking");
+    await page.locator(".layer #imp").click();
     await sleep(2500);
     assert.equal(ctx.safariOpened, 1);
     // Last month's charge and the card payment are skipped.

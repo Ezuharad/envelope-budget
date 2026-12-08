@@ -4,10 +4,10 @@
 import { needsLogin, pad } from "../shared/rules.js";
 import { plaid, save } from "./bridge.js";
 import { data, trashMoved } from "./data.js";
-import { nowYM, uid } from "./helpers.js";
+import { $, esc, nowYM, uid } from "./helpers.js";
 import { envById } from "./model.js";
 import { render, renderTabbar, state } from "./render.js";
-import { toast } from "./sheets.js";
+import { openSheet, toast } from "./sheets.js";
 
 export const bank = data.bank;
 // The Trash keeps things for 30 days.
@@ -170,10 +170,29 @@ function afterConnect(r, itemId) {
       for (const a of r.accounts || []) accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type };   // balances come with the first sync
       bank.items.push({ item_id: r.item_id, name: r.name, since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
     }
-    save(); toast(`Connected ${r.name}`);
-    state.tab = "arch"; state.expView = "inbox"; render();
-    setTimeout(() => syncBank(true), 1500);
+    save();
+    askImport(r.item_id);   // names the bank, so no "Connected" toast (it would cover the buttons)
   }
+}
+// A newly connected bank: import its charges into the Inbox, or only show
+// its balances (importing off, as on its page)? One has to be picked.
+function askImport(itemId) {
+  const it = bankItem(itemId); if (!it) return;
+  const { sheet, close, guard } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>Import charges from ${esc(it.name)}?</b>New charges go to your Inbox to sort into envelopes.</div>
+      <button class="as-btn" id="imp">Import Charges</button>
+      <button class="as-btn" id="bal">Only Show Balances</button></div>`, "as");
+  guard(() => false);
+  const go = importing => {
+    if (importing) delete it.disabled; else it.disabled = true;
+    save(); close();
+    if (importing) { state.tab = "arch"; state.expView = "inbox"; }
+    else { state.tab = "acct"; state.acctView = "accounts"; }
+    render();
+    setTimeout(() => syncBank(true), 1500);
+  };
+  $("#imp", sheet).onclick = () => go(true);
+  $("#bal", sheet).onclick = () => go(false);
 }
 export async function finishPending() {
   const p = bankState.pending; if (!p) return;

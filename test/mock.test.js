@@ -54,6 +54,7 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     await app.locator('[data-act="bankconnect"]').click();             // Connect Another
     await page.selectOption("#pBank", "Wells Fargo");
     await page.click("#pConnect");
+    await app.locator(".layer #imp").click({ timeout: 10000 });          // import its charges
     await page.locator(".bank").nth(1).getByText("in the app").waitFor({ timeout: 10000 });
     await page.locator("#log").getByText("9 added").waitFor({ timeout: 10000 });   // its first sync
     await app.locator('[data-act="tab"][data-id="arch"]').click();
