@@ -111,15 +111,22 @@ export const PLAID = {
     for (const it of items) {
       const token = this.get("token." + it.item_id);
       if (!token) { out.push({ item_id: it.item_id, error: { error_code: "NO_TOKEN", error_message: "This connection's key is missing on this phone. Reconnect it." } }); continue; }
+      // Connections from before 2.10 don't know their bank's id (to show
+      // several connections to one bank as one): ask once (/item/get, free).
+      let inst = {};
+      if (it.needInstitution) {
+        try { const g = await this.call("/item/get", { access_token: token }); if (g.item && g.item.institution_id) inst = { institution_id: g.item.institution_id }; } catch (e) {}
+      }
       if (it.balancesOnly) {
-        try { out.push({ item_id: it.item_id, balancesOnly: true, accounts: ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct) }); }
+        try { out.push({ item_id: it.item_id, ...inst, balancesOnly: true, accounts: ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct) }); }
         catch (e) { out.push({ item_id: it.item_id, error: { error_code: e.error_code || "UNKNOWN", error_message: e.display_message || e.error_message || String(e) } }); }
         continue;
       }
       let attempt = 0, fromStart = false;
       while (true) {
         let cursor = fromStart ? undefined : it.cursor || undefined;
-        const res = { item_id: it.item_id, added: [], modified: [], removed: [], accounts: [], next_cursor: it.cursor || "" };
+        /** @type {any} */
+        const res = { item_id: it.item_id, ...inst, added: [], modified: [], removed: [], accounts: [], next_cursor: it.cursor || "" };
         try {
           let more = true;
           while (more) {

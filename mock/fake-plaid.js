@@ -132,6 +132,12 @@ export class FakePlaid {
         return { accounts: this.accounts(it), item: { item_id: it.id } };
       }
 
+      case "/item/get": {
+        const it = byToken(body.access_token);
+        if (!it) return err("INVALID_ACCESS_TOKEN", "provided access token is in an invalid format or is no longer valid");
+        return { item: { item_id: it.id, institution_id: "ins_" + it.name.toLowerCase().replace(/\W+/g, "_") } };
+      }
+
       case "/item/remove": {
         const it = byToken(body.access_token);
         if (it) { this.state.items = this.state.items.filter(x => x !== it); this.save(); }

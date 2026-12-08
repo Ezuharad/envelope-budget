@@ -4,7 +4,7 @@
 // "After Cards" is the cash in bank accounts minus what's owed on cards;
 // accounts with Count in Totals off (total: false) are listed but left out.
 import { cardTone, cardUsed, cardWarnPct, signInNeeded } from "../shared/rules.js";
-import { acctName, ago, bank, bankItem, bankState } from "./bank.js";
+import { acctName, ago, bank, bankItem, bankState, syncBank } from "./bank.js";
 import { bankSheet, banksHTML } from "./banks.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
@@ -120,7 +120,7 @@ export function confirmHide(key) {
   };
 }
 
-// One account: its nickname, balances, its bank, and Count in Totals.
+// One account: its nickname, balances, Import Charges, Count in Totals, and its bank.
 export function accountSheet(key) {
   const f = findAcct(key); if (!f) return;
   const { it, a } = f;
@@ -137,9 +137,10 @@ export function accountSheet(key) {
         ${kind === "card" ? line("Owed", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))
           + line("Limit", b.limit == null ? null : fmt(b.limit)) + line("Used", used == null ? null : `${Math.round(used * 100)}%`)
         : line("Balance", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))}
-        ${line("Updated", it.disabled && !it.lastSync ? null : esc(it.lastSync ? `Synced ${ago(it.lastSync)}` : "Not synced yet"))}
+        ${line("Updated", !it.lastSync && a.noImport ? null : esc(it.lastSync ? `Synced ${ago(it.lastSync)}` : "Not synced yet"))}
       </div>
-      ${kind === "other" ? "" : `<label class="toggle roomy" style="margin-top:22px"><span>Count in Totals</span><input type="checkbox" id="tot" ${counted(a) ? "checked" : ""}><i></i></label>`}
+      <label class="toggle roomy" style="margin-top:22px"><span>Import Charges</span><input type="checkbox" id="imp" ${a.noImport ? "" : "checked"}><i></i></label>
+      ${kind === "other" ? "" : `<label class="toggle roomy"><span>Count in Totals</span><input type="checkbox" id="tot" ${counted(a) ? "checked" : ""}><i></i></label>`}
       <div class="group" style="margin-top:22px"><button class="set-row" id="bank"><span>${esc(it.name)}</span><span class="val">Bank</span>${I.disc}</button></div>`);
   $("#done", sheet).onclick = close;
   // Empty = the bank's name again.
@@ -151,6 +152,11 @@ export function accountSheet(key) {
     save(); render();
   });
   nick.addEventListener("keydown", e => { if (e.key === "Enter") nick.blur(); });
+  // Import Charges: from now on (charges from while it was off don't come).
+  $("#imp", sheet).onchange = e => {
+    if (e.target.checked) { delete a.noImport; delete it.disabled; } else a.noImport = true;
+    save(); render(); syncBank(false);
+  };
   const tot = $("#tot", sheet);
   if (tot) tot.onchange = () => { if (tot.checked) delete a.total; else a.total = false; save(); render(); };
   $("#bank", sheet).onclick = () => bankSheet(it.item_id);

@@ -72,8 +72,10 @@ export interface Account {
   total?: boolean;
   /** A name you gave it, shown instead of the bank's name for it. */
   nick?: string;
-  /** Hidden from the Accounts sub-tab and its totals (Banks still lists it). Its charges still import. */
+  /** Hidden from the Accounts sub-tab and its totals (Banks still lists it). Its charges still import (unless noImport). */
   hidden?: boolean;
+  /** Its new charges aren't imported (its balance still is). */
+  noImport?: boolean;
 }
 
 export interface PlaidError {
@@ -94,7 +96,8 @@ export interface BankItem {
   accounts: Record<string, Account>;
   lastSync: Timestamp;
   error: PlaidError | null;
-  /** Connected, but not imported from. */
+  /** Files before 2.12: the whole bank not imported from (moved to its accounts' noImport on load).
+   * Still set on a connection with no accounts yet whose new accounts shouldn't import. */
   disabled?: boolean;
 }
 
@@ -206,5 +209,7 @@ export interface SyncResult {
   next_cursor: string;
   /** Importing is off: only the accounts (with balances) came back. */
   balancesOnly?: boolean;
+  /** Plaid's id for the bank, when the page asked for it (needInstitution). */
+  institution_id?: string;
   error?: PlaidError;
 }

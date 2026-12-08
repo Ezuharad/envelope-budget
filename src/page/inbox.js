@@ -2,7 +2,7 @@
 // Inbox sub-tab: set-up prompts until a bank is connected, then the charges.
 import { MONTHS, keyOf, needsLogin } from "../shared/rules.js";
 import { suppressTaps } from "./actions.js";
-import { acctLabel, addFromBank, bank, bankItem, bankState, dateTs, merchantKey, syncBank } from "./bank.js";
+import { acctLabel, addFromBank, bank, bankItem, bankState, dateTs, imports, merchantKey, syncBank } from "./bank.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
 import { $, esc, fmt, targetOf } from "./helpers.js";
@@ -59,7 +59,7 @@ export function trashListHTML() {
 // Imported charges waiting for an envelope, under a warning if a bank
 // needs signing in again.
 function sortListHTML() {
-  const broken = bank.items.filter(it => !it.disabled && it.error && needsLogin(it.error.error_code));
+  const broken = bank.items.filter(it => imports(it) && it.error && needsLogin(it.error.error_code));
   const warn = broken.length ? `<div class="banner">
         <div><b>${esc(broken[0].name)}</b>${broken.length > 1 ? `and ${broken.length - 1} more need` : "Needs"} you to sign in again.</div>
         <button class="pill small" data-act="bankreconnect" data-id="${broken[0].item_id}">Reconnect</button></div>` : "";

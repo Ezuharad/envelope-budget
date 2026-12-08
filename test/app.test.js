@@ -1130,6 +1130,39 @@ test("envelopes: the line under each bar says what the amounts are", () => withA
     assert.match(t, /^\$[\d,]+\.\d\d spent of \$[\d,]+\.\d\d$/);
 }));
 
+test("files from before 2.12: a bank with importing off becomes accounts with Import Charges off", () => withApp(async ({ page, saved }) => {
+  await page.click('[data-act="tab"][data-id="acct"]');
+  await page.click('[data-act="acctview"][data-id="banks"]');
+  assert.match(await page.locator(".bank-card").innerText(), /Not importing/);
+  const it = (await saved()).bank.items[0];
+  assert.equal(it.disabled, undefined);
+  assert.equal(it.accounts.a.noImport, true);
+}, { keychain: { ...KEYS, "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "t" }, data: withInbox() }));
+
+test("banks: two connections to the same bank show as one bank; Disconnect covers both", () => withApp(async ({ page, saved }) => {
+  await page.click('[data-act="tab"][data-id="acct"]');
+  await page.click('[data-act="acctview"][data-id="banks"]');
+  assert.equal(await page.locator(".bank-card").count(), 2, "Chase (two connections) and Other Bank");
+  assert.match(await page.locator(".bank-card").first().innerText(), /Chase[\s\S]*Freedom[\s\S]*Sapphire/);
+  await page.locator(".bank-card .conn").first().click();
+  await sleep(450);
+  assert.match(await page.locator(".layer .sheet").innerText(), /Freedom[\s\S]*Sapphire/);
+  await page.locator(".layer #unlink").click();
+  await sleep(500);
+  await page.locator(".layer #yes").click();
+  await sleep(500);
+  assert.deepEqual((await saved()).bank.items.map(i => i.name), ["Other Bank"], "both Chase connections disconnected");
+}, { keychain: { ...KEYS, "envbudget.plaid.items": '["a","b","o"]', "envbudget.plaid.token.a": "t", "envbudget.plaid.token.b": "t", "envbudget.plaid.token.o": "t" }, data: (() => {
+  const d = makeData();
+  const item = (id, name, inst, accounts) => ({ item_id: id, name, ...(inst ? { institution_id: inst } : {}), since: "2026-11-01", cursor: "x", lastSync: Date.now(), error: null, accounts });
+  d.bank = { items: [
+    item("a", "Chase", null, { f: { name: "Freedom", type: "credit", mask: "1111" } }),            // from before 2.10: matched by name
+    item("b", "Chase", "ins_chase", { s: { name: "Sapphire", type: "credit", mask: "2222" } }),
+    item("o", "Other Bank", "ins_other", { c: { name: "Checking", type: "depository", mask: "3333" } }),
+  ], inbox: [], ignored: [], rules: {}, ruleNames: {} };
+  return d;
+})() }));
+
 test("envelopes: the bars line up however long each amount is", async () => {
   const data = makeData();
   data.expenses = data.expenses.filter(x => x.env !== "h");    // Household: nothing spent ($100.00 left)

@@ -182,7 +182,7 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(450);
     await sheet().locator("#nick").fill("Groceries Card");
     assert.equal(await sheet().locator(".sheet-title").innerText(), "Groceries Card");
-    await sheet().locator(".toggle").click();
+    await sheet().locator("label:has(#tot)").click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.total, false);
     await sheet().locator("#done").click();
@@ -227,10 +227,15 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sheet().locator(".acct-show i").first().click();
     await sleep(300);
     assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, undefined);
-    await sheet().locator(".toggle").click();
+    assert.equal(await sheet().locator("#on").count(), 0, "importing is per account, not on the bank's page");
+    // Importing is turned off on the account's own page.
+    await closeSheets();
+    await page.locator(".bank-card .acct").first().click();
+    await sleep(450);
+    await sheet().locator("label:has(#imp)").click();
     await sleep(300);
     d = await saved();
-    assert.equal(d.bank.items[0].disabled, true);
+    assert.equal(d.bank.items[0].accounts.acc1.noImport, true);
     assert.match(await page.locator(".bank-card").innerText(), /Not importing/);
     const syncs = () => plaid.state.calls.filter(c => c === "/transactions/sync").length;
     const balanceCalls = () => plaid.state.calls.filter(c => c === "/accounts/get").length;
@@ -265,13 +270,18 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.deepEqual(Object.keys(after.bank.items[0].accounts).sort(), ["acc1", "acc2"], "the new card is added to the same bank");
     assert.equal(after.bank.items.length, 1);
     // Back on, then disconnect from the bank's page (with confirmation).
+    // (The added card came in off too, like the rest of this bank.)
+    assert.equal(after.bank.items[0].accounts.acc2.noImport, true);
     await openBanks();
+    await page.locator(".bank-card .acct").first().click();
+    await sleep(450);
+    await sheet().locator("label:has(#imp)").click();
+    await sleep(600);
+    assert.equal((await saved()).bank.items[0].accounts.acc1.noImport, undefined);
+    assert.ok(syncs() > n0, "syncs again when turned back on");
+    await closeSheets();
     await page.locator(".bank-card .conn").click();
     await sleep(450);
-    await sheet().locator(".toggle").click();
-    await sleep(600);
-    assert.equal((await saved()).bank.items[0].disabled, undefined);
-    assert.ok(syncs() > n0, "syncs again when turned back on");
     await sheet().locator("#unlink").click();
     await sleep(500);
     await sheet().locator("#yes").click();

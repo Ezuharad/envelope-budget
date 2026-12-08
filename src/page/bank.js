@@ -24,6 +24,24 @@ export const merchantKey = s => String(s || "").toLowerCase().replace(/\s+/g, " 
 const monthStart = () => { const { y, m } = nowYM(); return `${y}-${pad(m + 1)}-01`; };
 export const dateTs = s => { const [Y, M, D] = s.split("-").map(Number); return new Date(Y, M - 1, D, 12).getTime(); };
 export const bankItem = id => bank.items.find(i => i.item_id === id);
+// Whether a connection imports charges: any of its accounts does (or, with
+// none yet, it wasn't turned off). One that doesn't only fetches balances,
+// and its sync position stays where it is.
+/** @param {import("../shared/types").BankItem} it */
+export const imports = it => { const a = Object.values(it.accounts); return a.length ? a.some(x => !x.noImport) : !it.disabled; };
+// Two connections to the same bank: Plaid's id for it when both have one
+// (connections before 2.10 get it at their next sync), else the same name.
+/** @param {import("../shared/types").BankItem} a @param {import("../shared/types").BankItem} b */
+export const sameBank = (a, b) => a.institution_id && b.institution_id ? a.institution_id === b.institution_id : a.name === b.name;
+// Connections grouped by bank, in the order they were connected (Plaid
+// can't merge two connections, so the app shows them as one bank).
+export function bankGroups() {
+  /** @type {import("../shared/types").BankItem[][]} */
+  const groups = [];
+  for (const it of bank.items) { const g = groups.find(g => sameBank(g[0], it)); if (g) g.push(it); else groups.push([it]); }
+  return groups;
+}
+export const bankGroupOf = id => bankGroups().find(g => g.some(it => it.item_id === id)) || [];
 export const plaidMsg = e => (e && e.error_message) || "Something went wrong talking to Plaid.";
 export const ago = ts => {
   if (!ts) return "never";
@@ -83,6 +101,9 @@ function mergeSync(it, res) {
     const row = { id: t.id, item_id: it.item_id, account_id: t.account_id, merchant: t.merchant, cents: t.cents, date: t.date, pending: t.pending };
     const k = bank.inbox.findIndex(x => x.id === t.id);
     if (k >= 0) { bank.inbox[k] = row; return; }
+    // A new charge on an account with Import Charges off.
+    const acct = it.accounts[t.account_id];
+    if (acct && acct.noImport) { n.skipped++; return; }
     const ruled = bank.rules[merchantKey(t.merchant)], env = ruled && envById(ruled);
     if (ruled === "trash") { bank.ignored.push(t.id); data.trash.push({ type: "charge", item: row, trashedAt: Date.now() }); n.trashed++; }
     else if (env && !env.deleted) { addFromBank(row, env.id); n.auto++; }
@@ -104,13 +125,16 @@ function mergeSync(it, res) {
 }
 
 // Accounts' names and balances from a sync, keeping what the app adds
-// (Count in Totals, nickname, hidden).
+// (Count in Totals, nickname, hidden, Import Charges).
 /** @param {import("../shared/types").BankItem} it @param {import("../shared/types").SyncResult["accounts"]} [list] */
 function updateAccounts(it, list) {
+  // A new account at a connection that imports nothing comes in off too.
+  const off = it.disabled || (Object.keys(it.accounts).length > 0 && !imports(it));
   for (const a of list || []) {
     const old = it.accounts[a.account_id] || /** @type {Partial<import("../shared/types").Account>} */ ({});
     it.accounts[a.account_id] = { name: a.name, mask: a.mask, type: a.type,
-      ...(a.bal ? { bal: a.bal } : old.bal ? { bal: old.bal } : {}), ...(old.total === false ? { total: false } : {}), ...(old.nick ? { nick: old.nick } : {}), ...(old.hidden ? { hidden: true } : {}) };
+      ...(a.bal ? { bal: a.bal } : old.bal ? { bal: old.bal } : {}), ...(old.total === false ? { total: false } : {}), ...(old.nick ? { nick: old.nick } : {}), ...(old.hidden ? { hidden: true } : {}),
+      ...(old.noImport || (!it.accounts[a.account_id] && off) ? { noImport: true } : {}) };
   }
 }
 
@@ -126,11 +150,13 @@ export async function syncBank(manual) {
   if (!items.length) { if (manual) toast("Nothing to sync"); return; }
   bankState.syncing = true; if (state.tab === "arch" || state.tab === "acct") render();
   try {
-    const results = await plaid("sync", { items: items.map(i => i.disabled ? { item_id: i.item_id, balancesOnly: true } : { item_id: i.item_id, cursor: i.cursor }) });
+    const results = await plaid("sync", { items: items.map(i => ({ item_id: i.item_id, ...(!imports(i) ? { balancesOnly: true } : { cursor: i.cursor }),
+      ...(i.institution_id ? {} : { needInstitution: true }) })) });
     const total = { inbox: 0, auto: 0, trashed: 0, removed: 0 };
     let notReady = false;
     for (const r of results) {
       const it = bankItem(r.item_id); if (!it) continue;
+      if (r.institution_id) it.institution_id = r.institution_id;
       if (r.error) { it.error = r.error; continue; }
       const c = mergeSync(it, r);
       total.inbox += c.inbox; total.auto += c.auto; total.trashed += c.trashed; total.removed += c.removed;
@@ -184,8 +210,24 @@ function afterConnect(r, itemId, addAccounts) {
         since: monthStart(), cursor: "", accounts, lastSync: 0, error: null });
     }
     save();
+    // Another connection to a bank that's already here (other accounts):
+    // it joins that bank, with its Import setting; no question.
+    const it = bankItem(r.item_id), other = it && bank.items.find(x => x !== it && sameBank(x, it));
+    if (other) {
+      if (!imports(other)) setImport(it, false);
+      save(); toast(`Added to ${other.name}`);
+      state.tab = "acct"; state.acctView = "accounts"; render();
+      setTimeout(() => syncBank(true), 1500);
+      return;
+    }
     askImport(r.item_id);   // names the bank, so no "Connected" toast (it would cover the buttons)
   }
+}
+// Import Charges for every account of a connection (and its later ones).
+/** @param {import("../shared/types").BankItem} it @param {boolean} on */
+export function setImport(it, on) {
+  for (const a of Object.values(it.accounts)) { if (on) delete a.noImport; else a.noImport = true; }
+  if (on || Object.keys(it.accounts).length) delete it.disabled; else it.disabled = true;
 }
 // A new connection to a bank that's already connected (same bank, and any
 // of the same accounts: same last four digits and type, or the same name if
@@ -218,7 +260,7 @@ function askImport(itemId) {
       <button class="as-btn" id="bal">Only Show Balances</button></div>`, "as");
   guard(() => false);
   const go = importing => {
-    if (importing) delete it.disabled; else it.disabled = true;
+    setImport(it, importing);
     save(); close();
     if (importing) { state.tab = "arch"; state.expView = "inbox"; }
     else { state.tab = "acct"; state.acctView = "accounts"; }

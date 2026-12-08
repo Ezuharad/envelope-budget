@@ -23,6 +23,13 @@ if (trashMoved) {   // files from 1.2–1.5 kept deleted charges under bank
   for (const { trashedAt, ...item } of data.bank.trash) data.trash.push({ type: "charge", item, trashedAt });
   delete data.bank.trash;
 }
+// Before 2.12 importing was turned off for a whole bank (disabled); now
+// it's per account (noImport). A connection with no accounts yet keeps
+// disabled, for the accounts it gets later.
+for (const it of data.bank.items) {
+  const accts = Object.values(it.accounts || {});
+  if (it.disabled && accts.length) { for (const a of accts) a.noImport = true; delete it.disabled; }
+}
 data.bank.rules = data.bank.rules || {};
 data.bank.ruleNames = data.bank.ruleNames || {};
 data.bank.logos = data.bank.logos || {};   // merchantKey → logo URL (from Plaid)
