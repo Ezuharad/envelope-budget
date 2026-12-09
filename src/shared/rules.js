@@ -78,6 +78,11 @@ export const monthBudget = (d, env, y, m) => snapshotBudget(d, env, y, m) + netM
 // the 1st, shrinking); Settings can switch them to what's spent.
 /** @param {Data} d */
 export const showsSpent = d => (d.settings || {}).bars === "spent";
+// Settings → Show Cents (on unless turned off): when off, the tabs and
+// widgets show whole dollars; sheets (one item, or something you type in)
+// always show cents.
+/** @param {Data} d */
+export const showsCents = d => (d.settings || {}).cents !== false;
 /** @param {number} spent @param {number} budget @param {boolean} spentMode */
 export function barFrac(spent, budget, spentMode) {
   const f = spentMode ? (budget > 0 ? spent / budget : spent > 0 ? 1 : 0)

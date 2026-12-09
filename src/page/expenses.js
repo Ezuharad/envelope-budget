@@ -1,5 +1,5 @@
-// Expenses tab.
-// Expenses tab: Inbox (imported charges to sort), Archive (everything in
+// Ledger tab (called Expenses before 2.14; the code still says "expenses"
+// and "arch"): Inbox (imported charges to sort), Archive (everything in
 // envelopes) and Trash, under one search bar that looks through all three.
 import { bank, dateTs } from "./bank.js";
 import { data } from "./data.js";
@@ -13,7 +13,7 @@ import { searchScore } from "./search.js";
 const expView = () => state.expView || (bank.inbox.length ? "inbox" : "archive");
 export function expensesHTML() {
   const v = expView(), n = bank.inbox.length, q = state.archQuery.trim();
-  return title("Expenses") + `<div class="search">${I.search}
+  return title("Ledger") + `<div class="search">${I.search}
         <input id="q" type="search" placeholder="Search" value="${esc(state.archQuery)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
         <button class="clear" data-act="qclear" aria-label="Clear search"${q ? "" : " hidden"}>${I.xcircle}</button></div>
       <div class="seg exp-seg" id="expSeg"${q ? " hidden" : ""}>
@@ -29,7 +29,7 @@ export function expListHTML() {
 }
 function archiveListHTML() {
   if (!data.expenses.length && !data.moves.length)
-    return `<div class="empty">${I.list}<b>No expenses yet</b>Expenses you add to any envelope show up here.</div>`;
+    return `<div class="empty">${I.list}<b>No transactions yet</b>Expenses you add to any envelope show up here.</div>`;
   return byMonth([...data.expenses.map(x => ({ k: "x", x })), ...data.moves.map(x => ({ k: "m", x }))],
     i => i.k === "x" ? expRow(i.x, true) : moveRow(i.x), i => i.x.ts);
 }

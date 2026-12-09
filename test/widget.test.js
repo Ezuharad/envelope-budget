@@ -205,6 +205,18 @@ test("widget bars can show money spent", async () => {
   assert.equal(track2.kids.filter(k => k.k === "stack").length, 0, "empty bar when nothing is spent");
 });
 
+test("widgets show whole dollars when Show Cents is off (Settings)", async () => {
+  const data = makeData();
+  data.expenses = [{ id: "a", env: "g", cents: 1234, title: "x", note: "", ts: ts(2) }];
+  for (const family of ["small", "medium", "large"]) {
+    const on = texts(await buildWidget({ data, family })).join(" ");
+    assert.match(on, /\$\d[\d,]*\.\d\d/, `${family}: cents by default`);
+    const off = texts(await buildWidget({ data: { ...data, settings: { cents: false } }, family })).join(" ");
+    assert.doesNotMatch(off, /\$\d[\d,]*\.\d\d/, `${family}: no cents when off`);
+    assert.match(off, /\$\d/);
+  }
+});
+
 test("captions and amounts are sized to fit, never left to iOS to shrink (which can cut off the start)", async () => {
   const caption = w => find(w, n => n.k === "text" && /^[A-Z][A-Z .’'…-]*$/.test(n.t) && n.font.weight === 600 && n.font.size <= 11);
   for (const [screenName, screen] of Object.entries(SCREENS)) {

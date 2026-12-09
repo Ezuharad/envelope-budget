@@ -98,7 +98,7 @@ function mountAllChart() {
     for (let d = 1; d <= last; d++) cum.push(cum[d - 1] + byDay[d]);
     return { e, cum, byDay };
   });
-  const series = all.filter(s => shown(s.e.id));
+  const cs = chipState(), series = all.filter(s => cs.shown(s.e.id));
   const budget = series.reduce((a, s) => a + budgetFor(s.e, y, m), 0);
   const upfront = series.filter(s => !paced(s.e)).reduce((a, s) => a + budgetFor(s.e, y, m), 0);
   const rem = [];
@@ -119,29 +119,62 @@ function mountAllChart() {
         d === null ? `${isCur(y, m) ? "Today" : `${mon} ${last}`} · <b>${fmt(rem[last])}</b>` :
         d === 0 ? `Start · <b>${fmt(rem[0])}</b>` :
         `${mon} ${d} · <b>${fmt(rem[d])}</b>`;
-      chips.innerHTML = all.map(s => legendRow(s.e, s.cum[k])).join("");
+      chips.innerHTML = chipsHTML(all.map(s => ({ e: s.e, cents: s.cum[k] })), cs);
     },
   });
 }
 
-// The envelope list under the History charts works as filter chips. With
-// none picked, everything shows; tapping one shows only it; tapping more
-// adds them; tapping a picked one drops it (and with none left, everything
-// shows again).
-//
-// Until a chip is tapped in a month (state.only is null), the envelopes that
-// track pace are picked, so ones paid all at once (like rent) start left out.
-export function pickedNow() {
-  if (state.only) return state.only;
-  const { y, m } = state.hist, envs = envelopesForMonth(y, m), p = envs.filter(paced);
-  return new Set(p.length && p.length < envs.length ? p.map(e => e.id) : []);
+// The envelope list under the History charts (#chips). When some of the
+// month's envelopes track pace and some don't, it's in two titled parts with
+// a thin line between them:
+//  - "Tracking pace": filter chips (state.only). With none picked, all of
+//    them show; tapping one shows only it; tapping more adds them; tapping a
+//    picked one drops it (none left = all again; all picked = none).
+//  - "Not tracking pace" (things paid at once, like rent): simple on/off
+//    toggles (state.extra), all off until tapped.
+// When every envelope tracks pace, or none does, it's one list of filter
+// chips. Both reset when the month changes; the three charts share them.
+function chipState() {
+  const { y, m } = state.hist, envs = envelopesForMonth(y, m), n = envs.filter(paced).length;
+  const split = n > 0 && n < envs.length;
+  const only = state.only || new Set(), extra = state.extra || new Set();
+  const filtered = e => !split || paced(e);   // in the filter-chip part
+  const byId = new Map(envs.map(e => [e.id, e]));
+  /** @param {string} id */
+  const shown = id => { const e = byId.get(id); return e && !filtered(e) ? extra.has(id) : !only.size || only.has(id); };
+  return { envs, split, filtered, shown };
 }
-const shown = id => { const s = pickedNow(); return !s.size || s.has(id); };
-const legendRow = (e, cents) => {
-  const off = !shown(e.id);
-  return `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">
+// The chips for `rows` ({ e, cents }). `narrowed`: only what a tapped day or
+// area contains, without the titles.
+/** @param {{ e: any, cents: number }[]} rows @param {ReturnType<typeof chipState>} cs */
+function chipsHTML(rows, cs, narrowed = false) {
+  const row = r => legendRow(r.e, r.cents, !cs.shown(r.e.id));
+  if (!cs.split || narrowed) return rows.map(row).join("");
+  const a = rows.filter(r => cs.filtered(r.e)), b = rows.filter(r => !cs.filtered(r.e));
+  return (a.length ? `<div class="chip-h">Tracking pace</div>${a.map(row).join("")}` : "")
+    + (a.length && b.length ? `<div class="chip-sep"></div>` : "")
+    + (b.length ? `<div class="chip-h">Not tracking pace</div>${b.map(row).join("")}` : "");
+}
+const legendRow = (e, cents, off) => `<button class="${off ? "off" : ""}" data-act="legend" data-id="${e.id}" aria-pressed="${!off}">
       <span class="chk" style="--c:${col(e)}">${off ? "" : I.tickW}</span><em>${esc(e.name)}</em><b>${fmt(cents)}</b></button>`;
-};
+// A chip was tapped.
+/** @param {string} id */
+export function tapChip(id) {
+  const cs = chipState(), e = cs.envs.find(x => x.id === id);
+  if (e && !cs.filtered(e)) {
+    const x = state.extra = new Set(state.extra || []);
+    if (x.has(id)) x.delete(id); else x.add(id);
+    return;
+  }
+  const only = state.only = new Set(state.only || []);
+  if (!only.size) only.add(id);
+  else if (only.has(id)) only.delete(id);
+  else {
+    only.add(id);
+    // Every chip of the filter part picked is the same as none picked.
+    if (cs.envs.filter(cs.filtered).every(x => only.has(x.id))) only.clear();
+  }
+}
 
 // Calendar: each day shows a dot per envelope that had spending and the
 // day's total. Tap a day for its breakdown; tap it again for the month.
@@ -151,7 +184,7 @@ export function mountCalendar() {
   const today = isCur(y, m) ? new Date().getDate() : 0;
   const future = d => isCur(y, m) && d > today;
   const all = envelopesForMonth(y, m).map(e => ({ e, byDay: dailyTotals(e.id, y, m).byDay }));
-  const series = all.filter(s => shown(s.e.id));
+  const cs = chipState(), shown = cs.shown, series = all.filter(s => shown(s.e.id));
   const dayTotal = d => series.reduce((a, s) => a + s.byDay[d], 0);
   // Days after today can't be picked (like the Line chart, which stops at today).
   const sel = state.calDay && state.calDay <= days && !future(state.calDay) ? state.calDay : null;
@@ -207,12 +240,12 @@ export function mountCalendar() {
   if (sel) {
     const hits = all.filter(s => s.byDay[sel]);
     readout.innerHTML = `${mon} ${sel} · <b>${fmt(dayTotal(sel))}</b>`;
-    chips.innerHTML = hits.length ? hits.map(s => legendRow(s.e, s.byDay[sel])).join("")
+    chips.innerHTML = hits.length ? chipsHTML(hits.map(s => ({ e: s.e, cents: s.byDay[sel] })), cs, true)
       : `<span class="none">No spending on ${mon} ${sel}.</span>`;
   } else {
     const monthTotal = s => s.byDay.reduce((a, v) => a + v, 0);
     readout.innerHTML = `${MONTHS[m]} · <b>${fmt(series.reduce((a, s) => a + monthTotal(s), 0))}</b>`;
-    chips.innerHTML = all.map(s => legendRow(s.e, monthTotal(s))).join("");
+    chips.innerHTML = chipsHTML(all.map(s => ({ e: s.e, cents: monthTotal(s) })), cs);
   }
   // The tapped day's expenses (envelopes hidden in the legend are left out).
   const dl = $("#daylist");
@@ -293,7 +326,7 @@ export function mountBreakdown() {
     s.merchants.sort((a, b) => b.cents - a.cents);
     s.cents = s.merchants.reduce((a, g) => a + g.cents, 0);
   }
-  const series = all.filter(s => shown(s.e.id) && s.cents > 0).sort((a, b) => b.cents - a.cents);
+  const cs = chipState(), series = all.filter(s => cs.shown(s.e.id) && s.cents > 0).sort((a, b) => b.cents - a.cents);
   const total = series.reduce((a, s) => a + s.cents, 0);
   const sel = state.areaSel;
   let cells = "";
@@ -316,7 +349,7 @@ export function mountBreakdown() {
   if (!g) state.areaSel = null;
   readout.innerHTML = g ? `${esc(g.name)} · <b>${fmt(g.cents)}</b>` : `${MONTHS[m]} · <b>${fmt(total)}</b>`;
   // Like tapping a calendar day: the list shows just what's picked.
-  chips.innerHTML = g ? legendRow(pick.e, g.cents) : all.map(s => legendRow(s.e, s.net)).join("");
+  chips.innerHTML = g ? chipsHTML([{ e: pick.e, cents: g.cents }], cs, true) : chipsHTML(all.map(s => ({ e: s.e, cents: s.net })), cs);
   if (dl) {
     const exps = !g ? [] : expensesFor(envId, y, m).filter(x => g.keys.has(merchantOf(x, pick.e))).sort((a, b) => b.ts - a.ts);
     dl.innerHTML = !g ? "" : `<div class="section-title">${dot(pick.e)}${esc(g.name)}</div><div class="group">${exps.map(x => expRow(x, false)).join("")}</div>`;

@@ -97,7 +97,7 @@ function ruleSheet(k, onSaved) {
       <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
         <div class="sheet-title">${editing ? "Edit Merchant" : "New Merchant"}</div>
         <button class="link bold" id="ok" disabled>${editing ? "Save" : "Add"}</button></div>
-      <div class="form"><label><span>Merchant</span><input id="mn" value="${editing ? esc(ruleName(k)) : ""}" placeholder="Trader Joe's" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false"></label></div>
+      <div class="form"><label><span>Name</span><input id="mn" value="${editing ? esc(ruleName(k)) : ""}" placeholder="Trader Joe's" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false"></label></div>
       <div class="form-title">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}" class="${e.id === envId ? "on" : ""}">${dot(e)}<span>${esc(e.name)}</span><i class="tick">${I.tick}</i></button>`).join("")}</div>`
       : `<div class="empty" style="padding:16px">Create an envelope first.</div>`}

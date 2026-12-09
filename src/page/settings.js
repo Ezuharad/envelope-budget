@@ -1,5 +1,5 @@
 // Settings and its sheets (Request With, Plaid Keys). Banks are on the Accounts tab.
-import { CARD_WARN_DEFAULT, cardWarnPct } from "../shared/rules.js";
+import { CARD_WARN_DEFAULT, cardWarnPct, showsCents } from "../shared/rules.js";
 import { bank, bankState, plaidMsg } from "./bank.js";
 import { plaid, post, save } from "./bridge.js";
 import { data } from "./data.js";
@@ -17,6 +17,7 @@ export function settingsSheet() {
       <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
       <div class="form-title" style="margin-top:6px">Envelopes and widgets show</div>
       <div class="seg" style="margin:0"><button data-bars="left" class="${barsSpent() ? "" : "on"}">Money Left</button><button data-bars="spent" class="${barsSpent() ? "on" : ""}">Money Spent</button></div>
+      <label class="toggle roomy"><span>Show Cents</span><input type="checkbox" id="cents" ${showsCents(data) ? "checked" : ""}><i></i></label>
       <div class="form-title">Credit cards turn orange at</div>
       <div class="seg" style="margin:0">${CARD_WARN.map(p => `<button data-warn="${p}" class="${cardWarnPct(data) === p ? "on" : ""}">${p ? p + "%" : "Off"}</button>`).join("")}</div>
       <div class="form-title">Bank</div>
@@ -45,6 +46,10 @@ export function settingsSheet() {
     sheet.querySelectorAll("[data-warn]").forEach(x => x.classList.toggle("on", x === w));
     save(); render();
   });
+  $("#cents", sheet).onchange = e => {
+    if (e.target.checked) delete data.settings.cents; else data.settings.cents = false;
+    save(); render();
+  };
   sheet.addEventListener("click", e => {
     const b = e.target.closest("[data-bars]"); if (!b) return;
     if (b.dataset.bars === "spent") data.settings.bars = "spent"; else delete data.settings.bars;
@@ -117,9 +122,9 @@ export function requestSheet({ cents, title }) {
   const setAmt = c => { amt.value = (c / 100).toFixed(2); };
   const cur = () => parseCents(amt.value) || 0;
   const link = () => c0.svc.link(c0.user, cur(), note.value.trim());
-  const message = () => `${note.value.trim() ? note.value.trim() + " · " : ""}${fmt(cur())}\n${link()}`;
+  const message = () => `${note.value.trim() ? note.value.trim() + " · " : ""}${fmt(cur(), false, true)}\n${link()}`;
   const update = () => {
-    $("#ramtshow", sheet).textContent = fmt(cur());
+    $("#ramtshow", sheet).textContent = fmt(cur(), false, true);
     $("#rlink", sheet).textContent = link();
     $("#share", sheet).disabled = $("#copy", sheet).disabled = !cur();
   };

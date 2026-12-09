@@ -130,13 +130,13 @@ export function accountSheet(key) {
   const line = (label, v) => v == null ? "" : `<div class="conn"><div class="main">${label}</div><div class="val">${v}</div></div>`;
   const { sheet, close } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title" id="atitle">${esc(acctName(a))}</div><button class="link bold" id="done">Done</button></div>
-      <div class="amount ${t}" style="font-size:44px">${amountOf(a, kind) == null ? "—" : fmt(amountOf(a, kind))}</div>
+      <div class="amount ${t}" style="font-size:44px">${amountOf(a, kind) == null ? "—" : fmt(amountOf(a, kind), false, true)}</div>
       <div class="after">${kind === "card" ? "Owed · " : ""}${esc(it.name)}${a.mask ? " ••" + esc(a.mask) : ""}</div>
       <div class="form"><label><span>Nickname</span><input id="nick" value="${esc(a.nick || "")}" placeholder="${esc(a.name)}" maxlength="40" autocomplete="off" enterkeyhint="done"></label></div>
       <div class="group acct-facts">
-        ${kind === "card" ? line("Owed", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))
-          + line("Limit", b.limit == null ? null : fmt(b.limit)) + line("Used", used == null ? null : `${Math.round(used * 100)}%`)
-        : line("Balance", b.current == null ? null : fmt(b.current)) + line("Available", b.available == null ? null : fmt(b.available))}
+        ${kind === "card" ? line("Owed", b.current == null ? null : fmt(b.current, false, true)) + line("Available", b.available == null ? null : fmt(b.available, false, true))
+          + line("Limit", b.limit == null ? null : fmt(b.limit, false, true)) + line("Used", used == null ? null : `${Math.round(used * 100)}%`)
+        : line("Balance", b.current == null ? null : fmt(b.current, false, true)) + line("Available", b.available == null ? null : fmt(b.available, false, true))}
         ${line("Updated", !it.lastSync && a.noImport ? null : esc(it.lastSync ? `Synced ${ago(it.lastSync)}` : "Not synced yet"))}
       </div>
       <label class="toggle roomy" style="margin-top:22px"><span>Import Charges</span><input type="checkbox" id="imp" ${a.noImport ? "" : "checked"}><i></i></label>

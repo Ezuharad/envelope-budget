@@ -67,7 +67,7 @@ function sortListHTML() {
   return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
 }
 
-// Pull down at the top of Expenses or Accounts to sync (called once at start).
+// Pull down at the top of the Ledger or Accounts to sync (called once at start).
 export function initPullToRefresh() {
   const ind = document.createElement("div");
   ind.id = "ptr"; ind.innerHTML = I.spinner;
@@ -122,7 +122,7 @@ export function sortSheet(id) {
   const { sheet, close } = openSheet(`
       <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
         <div class="sheet-title">${esc(r.merchant)}</div><span></span></div>
-      <div class="amount" style="font-size:44px">${r.cents < 0 ? "+" + fmt(-r.cents) : fmt(r.cents)}</div>
+      <div class="amount" style="font-size:44px">${r.cents < 0 ? "+" + fmt(-r.cents, false, true) : fmt(r.cents, false, true)}</div>
       <div class="after">${MONTHS[M - 1]} ${D}${r.pending ? " · Pending" : ""}${acctLabel(bankItem(r.item_id), r.account_id) ? " · " + esc(acctLabel(bankItem(r.item_id), r.account_id)) : ""}</div>
       <div class="form-title" style="margin-top:4px">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`

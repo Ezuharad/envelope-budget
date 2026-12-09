@@ -150,6 +150,8 @@ export interface Settings {
   pay?: { use: PayApp | null; names: Partial<Record<PayApp, string>> };
   /** Credit cards turn orange from this share of their limit, in percent; 0 = never. Absent = 30. */
   cardWarn?: number;
+  /** false = Show Cents off: tabs and widgets show whole dollars (sheets still show cents). Absent = on. */
+  cents?: false;
 }
 
 export interface Data {

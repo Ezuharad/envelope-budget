@@ -73,7 +73,7 @@ export function trashSheet(id) {
   const { sheet, close } = openSheet(`
       <div class="sheet-head"><button class="link" id="cancel">Cancel</button>
         <div class="sheet-title">${esc(name)}</div><span></span></div>
-      <div class="amount" style="font-size:44px">${x.cents < 0 && !move ? "+" + fmt(-x.cents) : fmt(Math.abs(x.cents))}</div>
+      <div class="amount" style="font-size:44px">${x.cents < 0 && !move ? "+" + fmt(-x.cents, false, true) : fmt(Math.abs(x.cents), false, true)}</div>
       <div class="after">${MONTHS[when.getMonth()]} ${when.getDate()}${x.pending ? " · Pending" : ""}${where ? " · " + where : ""}</div>
       ${charge ? `<div class="form-title" style="margin-top:4px">Put it in</div>
       ${envs.length ? `<div class="group pickenv">${envs.map(e => `<button data-env="${e.id}">${dot(e)}<span>${esc(e.name)}</span>${I.disc}</button>`).join("")}</div>`

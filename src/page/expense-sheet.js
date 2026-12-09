@@ -55,7 +55,7 @@ export function expenseSheet(id, ex, mv, preset) {
       <div class="keypad">${keys.map(k => `<button data-k="${k}" aria-label="${k === "⌫" ? "Delete" : k}">${k}</button>`).join("")}</div>`);
   const ok = $("#ok", sheet);
   const cents = () => Math.round(parseFloat(amt || "0") * 100);
-  const leftSpan = (v, label) => `<span class="${v < 0 ? "neg" : ""}">${label}${fmt(Math.abs(v))} ${v < 0 ? "over" : "left"}</span>`;
+  const leftSpan = (v, label) => `<span class="${v < 0 ? "neg" : ""}">${label}${fmt(Math.abs(v), false, true)} ${v < 0 ? "over" : "left"}</span>`;
   const update = () => {
     sheet.classList.toggle("mode-move", kind === "move");
     const [ip, dp] = amt.split(".");
@@ -71,7 +71,7 @@ export function expenseSheet(id, ex, mv, preset) {
       ok.disabled = !c || !to || from === to;
     } else {
       const left0 = leftFor(envId), after = left0 + (kind === "refund" ? c : -c);
-      $("#after", sheet).innerHTML = c ? `${leftSpan(after, "")} ${editing ? "with this" : "after this"}` : `${fmt(left0)} left`;
+      $("#after", sheet).innerHTML = c ? `${leftSpan(after, "")} ${editing ? "with this" : "after this"}` : `${fmt(left0, false, true)} left`;
       if (ex) $("#pdot", sheet).style.background = col(envById(envId));
       ok.disabled = !c;
     }
@@ -115,13 +115,13 @@ export function expenseSheet(id, ex, mv, preset) {
       if (mv) Object.assign(mv, { from, to, cents: c, note, ts });
       else data.moves.push({ id: uid(), from, to, cents: c, note, ts });
       save(); close(); render();
-      toast(mv ? "Saved" : `Moved ${fmt(c)} · ${envById(from).name} → ${envById(to).name}`);
+      toast(mv ? "Saved" : `Moved ${fmt(c, false, true)} · ${envById(from).name} → ${envById(to).name}`);
       return;
     }
     const title = $("#title", sheet).value.trim(), signed = kind === "refund" ? -c : c;
     if (ex) Object.assign(ex, { env: envId, cents: signed, title, note, ts });
     else data.expenses.push({ id: uid(), env: envId, cents: signed, title, note, ts });
     save(); close(); render();
-    toast(ex ? "Saved" : `${kind === "refund" ? "Refunded" : "Spent"} ${fmt(c)} · ${title || envById(envId).name}`);
+    toast(ex ? "Saved" : `${kind === "refund" ? "Refunded" : "Spent"} ${fmt(c, false, true)} · ${title || envById(envId).name}`);
   };
 }

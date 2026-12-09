@@ -86,7 +86,7 @@ test("expenses: add with title and note, then edit and delete", () => withApp(as
   assert.equal(x.note, "hardware store");
   assert.match(lastToast(), /Spent \$12\.50/);
 
-  // Edit: tap the row in Expenses, move it to Groceries, change the amount.
+  // Edit: tap the row in the Ledger, move it to Groceries, change the amount.
   await page.click('[data-id="arch"]');
   await page.fill("#q", "light bulbs");
   await page.locator("#archList .swipe-body").first().click();
@@ -173,7 +173,7 @@ test("moves: shift budget between envelopes without changing the total", () => w
   assert.notEqual(await meta("g"), g0);
   assert.equal(await total(), t0);
 
-  // Moves are listed in Expenses and can be edited.
+  // Moves are listed in the Ledger and can be edited.
   await page.click('[data-id="arch"]');
   const row = page.locator('.swipe-body[data-act="moveedit"]');
   assert.match(await row.innerText(), /Eating out → Groceries/);
@@ -483,7 +483,7 @@ test("history: burn-down y-axis has even, readable steps when the balance goes n
   }, { data });
 });
 
-test("settings: version in About; Expenses month headings have no totals", () => withApp(async ({ page, sheet }) => {
+test("settings: version in About; Ledger month headings have no totals", () => withApp(async ({ page, sheet }) => {
   await page.click('[data-act="settings"]');
   await sleep(450);
   assert.match(await sheet().locator("#version").innerText(), /^\d+\.\d+\.\d+ \((\d+|\?) · [0-9a-f]{7}\)$/);
@@ -494,10 +494,36 @@ test("settings: version in About; Expenses month headings have no totals", () =>
   assert.deepEqual(headings, ["November 2026", "October 2026"]);
 }));
 
+test("settings: Show Cents off shows whole dollars on the tabs; sheets keep cents", () => withApp(async ({ page, sheet, saved }) => {
+  const cents = /\.\d\d\b/;
+  assert.match(await page.locator(".hero-amt").first().innerText(), cents, "on by default");
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  assert.equal(await sheet().locator("#cents").isChecked(), true);
+  await sheet().locator("label:has(#cents)").click();
+  assert.equal((await saved()).settings.cents, false);
+  await sheet().locator("#done").click();
+  await sleep(400);
+  assert.doesNotMatch(await page.locator(".hero-amt").first().innerText(), cents);
+  for (const t of await page.$$eval("#envList .amt", e => e.map(x => x.textContent))) assert.doesNotMatch(t, cents, t);
+  await page.click('[data-act="env"][data-id="g"]');   // a sheet: still cents
+  await sleep(450);
+  assert.match(await sheet().locator("#after").innerText(), /\$[\d,]+\.\d\d left/);
+  await sheet().locator("#cancel").click();
+  await sleep(450);
+  await page.click('[data-act="tab"][data-id="arch"]');
+  await page.click('[data-act="expview"][data-id="archive"]');
+  for (const t of await page.$$eval("#archList .amt", e => e.map(x => x.textContent))) assert.doesNotMatch(t, cents, t);
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator("label:has(#cents)").click();
+  assert.ok(!("cents" in (await saved()).settings), "back on: the field is removed");
+}));
+
 const KEYS = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
   "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "tok" };
 
-// Expenses with an Inbox: a pending Cafe charge and a posted Bakery one, plus
+// The Ledger with an Inbox: a pending Cafe charge and a posted Bakery one, plus
 // one imported (and one pending) expense in the Archive.
 function withInbox() {
   const data = makeData();
@@ -513,8 +539,8 @@ function withInbox() {
   return data;
 }
 
-test("expenses: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Expenses tab", () => withApp(async ({ page }) => {
-  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Expenses", "Accounts"]);
+test("ledger: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Ledger tab", () => withApp(async ({ page }) => {
+  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Ledger", "Accounts"]);
   assert.equal(await page.locator('[data-id="arch"] .badge').innerText(), "3");
   await page.click('[data-act="tab"][data-id="arch"]');
   // Opens on the Inbox when something's waiting.
@@ -628,7 +654,7 @@ test("sheets close when swiped down anywhere on them", () => withApp(async ({ pa
 test("history: the line chart is called Line; titles start right under the status bar", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="hist"]');
   assert.equal(await page.locator('[data-act="hview"][data-id="burn"]').getAttribute("aria-label"), "Line");
-  // All three History sub-tabs are icons, like Expenses'.
+  // All three History sub-tabs are icons, like the Ledger's.
   assert.deepEqual(await page.$$eval('[data-act="hview"]', b => b.map(x => !!x.querySelector("svg") && !x.textContent.trim())), [true, true, true]);
   assert.equal(await page.$eval("#view", v => getComputedStyle(v).paddingTop), "0px");   // the safe area is 0 in tests
 }));
@@ -981,6 +1007,36 @@ test("track pace: an envelope that doesn't track pace isn't orange, and the Line
   }, { data: unpacedRent() });
 });
 
+test("history: envelopes that don't track pace get their own titled part of the list, with on/off chips", () => withApp(async ({ page }) => {
+  const ids = sel => page.$$eval(sel, b => b.map(x => x.dataset.id));
+  const on = () => ids('#chips [data-act="legend"]:not(.off)');
+  const tap = async id => { await page.click(`#chips [data-act="legend"][data-id="${id}"]`); await sleep(150); };
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await sleep(300);
+  assert.deepEqual(await page.$$eval("#chips .chip-h", e => e.map(x => x.textContent)), ["Tracking pace", "Not tracking pace"]);
+  assert.equal(await page.locator("#chips .chip-sep").count(), 1);
+  const all = await ids('#chips [data-act="legend"]'), paced = all.filter(id => id !== "r");
+  assert.equal(all[all.length - 1], "r", "Rent is in the second part");
+  assert.deepEqual(await on(), paced, "Rent starts off; the others all show");
+  await tap("g");                      // a filter chip: only it now
+  assert.deepEqual(await on(), ["g"]);
+  await tap("r");                      // an on/off chip: just adds Rent
+  assert.deepEqual(await on(), ["g", "r"]);
+  await page.click('[data-act="hview"][data-id="cal"]');   // the same on every chart
+  await sleep(250);
+  assert.deepEqual(await on(), ["g", "r"]);
+  await tap("r");
+  assert.deepEqual(await on(), ["g"]);
+  await tap("g");                      // nothing picked in the filter part: all of it again
+  assert.deepEqual(await on(), paced);
+}, { data: unpacedRent() }));
+
+test("history: when every envelope tracks pace, the list is one set of filter chips without titles", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await sleep(300);
+  assert.equal(await page.locator("#chips .chip-h, #chips .chip-sep").count(), 0);
+}));
+
 test("track pace: the switch in the edit sheet turns it off and on", () => withApp(async ({ page, sheet, saved }) => {
   const edit = async () => {
     await touch(page, '#envList .env[data-id="r"]', [[100, 300]], 600);   // hold to rearrange
@@ -1014,6 +1070,7 @@ test("merchants: a merchant's sheet has no Delete button (swipe left deletes)", 
   await sleep(450);
   assert.match(await sheet().innerText(), /Edit Merchant/);
   assert.doesNotMatch(await sheet().innerText(), /Delete Merchant/);
+  assert.equal(await sheet().locator("label:has(#mn) span").innerText(), "Name");
   assert.equal(await sheet().locator("#forget").count(), 0);
 }, { data: (() => { const d = makeData(); d.bank = { items: [], inbox: [], ignored: [], rules: { cafe: "f" }, ruleNames: { cafe: "Cafe" } }; return d; })() }));
 
@@ -1104,7 +1161,7 @@ test("app: a page that's only slow to answer (just back from the background) isn
 test("tabs: dragging along the tab bar switches tabs as the finger passes over them", () => withApp(async ({ page }) => {
   const centre = async id => { const r = await page.locator(`[data-act="tab"][data-id="${id}"]`).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
   const [x0, y] = await centre("env"), [x1] = await centre("arch");
-  // Hold on Envelopes, slide to Expenses (passing History), lift there.
+  // Hold on Envelopes, slide to the Ledger (passing History), lift there.
   await page.evaluate(async ({ x0, x1, y }) => {
     let el = document.elementFromPoint(x0, y);
     const t = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
@@ -1114,7 +1171,7 @@ test("tabs: dragging along the tab bar switches tabs as the finger passes over t
     fire("touchend", x1);
   }, { x0, x1, y });
   assert.equal(await page.locator('#tabbar .on').getAttribute("data-id"), "arch");
-  assert.equal(await page.locator("h1.large").first().innerText(), "Expenses");
+  assert.equal(await page.locator("h1.large").first().innerText(), "Ledger");
 }));
 
 test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", () => withApp(async ({ page, saved }) => {

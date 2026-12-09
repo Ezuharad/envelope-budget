@@ -2,14 +2,13 @@
 import { accountSheet, confirmHide } from "./accounts.js";
 import { connectBank, finishPending } from "./bank.js";
 import { bankSheet } from "./banks.js";
-import { mountBreakdown, mountCalendar, mountHist, pickedNow } from "./charts.js";
+import { mountBreakdown, mountCalendar, mountHist, tapChip } from "./charts.js";
 import { data } from "./data.js";
 import { confirmDelete, envelopeSheet } from "./envelope-sheet.js";
 import { expenseSheet } from "./expense-sheet.js";
 import { showCard } from "./history.js";
 import { $, targetOf } from "./helpers.js";
 import { sortSheet } from "./inbox.js";
-import { envelopesForMonth } from "./model.js";
 import { render, state, view } from "./render.js";
 import { plaidKeysSheet, settingsSheet } from "./settings.js";
 import { closeSwipe, openSwipe, runRight } from "./swipe.js";
@@ -39,8 +38,8 @@ export const actions = {
   add: () => envelopeSheet(null),
   env: id => state.edit ? envelopeSheet(id) : expenseSheet(id),
   del: id => confirmDelete(id),
-  prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
-  next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only = null; render(); }),
+  prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only = state.extra = null; render(); }),
+  next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only = state.extra = null; render(); }),
   hcard: id => showCard(Number(id)),
   hview: id => inPlace(() => { state.histView = id; state.calDay = state.areaSel = null; render(); }),
   area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
@@ -69,18 +68,7 @@ export const actions = {
   expedit: id => { const x = data.expenses.find(e => e.id === id); if (x) expenseSheet(x.env, x); },
   qclear: () => { state.archQuery = ""; render(); },
   moveedit: id => { const v = data.moves.find(e => e.id === id); if (v) expenseSheet(v.from, null, v); },
-  legend: id => {
-    const only = state.only = new Set(pickedNow());   // from here on, the month's own choice
-    if (!only.size) only.add(id);
-    else if (only.has(id)) only.delete(id);
-    else {
-      only.add(id);
-      // Every envelope picked is the same as none picked.
-      const { y, m } = state.hist;
-      if (envelopesForMonth(y, m).every(e => only.has(e.id))) only.clear();
-    }
-    mountHist();
-  },
+  legend: id => { tapChip(id); mountHist(); },
 };
 // Every tap goes through here (called once at start).
 export function initTaps() {

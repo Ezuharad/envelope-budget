@@ -34,7 +34,7 @@ const OUT = path.join(__dirname, "..", "screenshots");
     await page.screenshot({ path: path.join(OUT, `4-history-calendar-${scheme}.png`), fullPage: true });
     shots.push(path.join(OUT, `4-history-calendar-${scheme}.png`));
     await page.click('[data-id="arch"]');
-    await page.click('[data-act="expview"][data-id="archive"]'); await shot("5-expenses");
+    await page.click('[data-act="expview"][data-id="archive"]'); await shot("5-ledger");
     await page.fill("#q", "groc"); await shot("6-search");
     await page.locator("#archList .swipe-body").nth(1).click(); await shot("7-edit-expense");
     await sheet().locator("#cancel").click(); await sleep(350);

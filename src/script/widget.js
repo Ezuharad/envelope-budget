@@ -1,7 +1,7 @@
 // Home Screen: small / medium / large. Lock Screen: inline / circular /
 // rectangular. Long-press the widget → Edit Widget → Parameter: type an
 // envelope's name to show just that envelope; leave it empty for all of them.
-import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsSpent, signInNeeded, tone, totalTone } from "../shared/rules.js";
+import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsCents, showsSpent, signInNeeded, tone, totalTone } from "../shared/rules.js";
 import { CURRENCY } from "./config.js";
 
 const PALETTE = {
@@ -17,7 +17,7 @@ const WC = {
   red: dyn("#FF3B30", "#FF453A"),
 };
 // Money, colours and budgets follow the app's rules (shared.js).
-const wFmt = (c, whole) => money(c, whole, CURRENCY);
+const wFmt = (c, whole) => money(c, whole || !wCents, CURRENCY);
 const wTone = (left, budget, tracksPace = true) => WC[tone(left, budget, undefined, undefined, tracksPace)];
 const wEnvColor = e => { const p = PALETTE[e.color] || PALETTE.gray; return dyn(p[0], p[1]); };
 
@@ -69,7 +69,7 @@ function wMeter(parent, width, frac, color, over) {
 }
 // How full a bar is: the share of the budget still left (bars start full and
 // shrink), or spent if Settings says so. Same as the app's meter().
-let wSpentBars = false;
+let wSpentBars = false, wCents = true;   // Settings, set by buildWidget
 const wFrac = (spent, budget) => barFrac(spent, budget, wSpentBars);
 
 // Red count of charges waiting in the Inbox, like an app badge. Only its
@@ -200,6 +200,7 @@ export function buildWidget(d, family, param) {
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
   const s = monthSummary(d);
   wSpentBars = showsSpent(d);
+  wCents = showsCents(d);
   const want = (param || "").trim().toLowerCase();
   const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
   const t = one ? tone(one.left, one.budget, undefined, undefined, paced(one.e)) : totalTone(s.rows);

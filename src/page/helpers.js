@@ -1,6 +1,6 @@
 // Small helpers: dates, money, escaping. (More in shared.js.)
-import { money, pad } from "../shared/rules.js";
-import { CUR } from "./data.js";
+import { money, pad, showsCents } from "../shared/rules.js";
+import { CUR, data } from "./data.js";
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const nowYM = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; };
@@ -21,7 +21,10 @@ export const sum = a => a.reduce((t, x) => t + x.cents, 0);
  */
 export const $ = (s, r = document) => r.querySelector(s);
 
-export const fmt = (c, whole) => money(c, whole, CUR);
+// Money: whole dollars when `whole`, or when Show Cents is off (Settings)
+// unless `exact` (sheets, toasts and payment requests always show cents).
+/** @param {number} c @param {boolean} [whole] @param {boolean} [exact] */
+export const fmt = (c, whole, exact) => money(c, exact ? false : whole || !showsCents(data), CUR);
 export function parseCents(s) {
   s = String(s || "").replace(/[^0-9.,]/g, "");
   // A final "." or "," followed by 1–2 digits is the decimal point; any other

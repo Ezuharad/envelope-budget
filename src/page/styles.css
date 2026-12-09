@@ -189,6 +189,8 @@ body.locked{position:fixed;left:0;right:0;overflow:hidden}
 .chips em{flex:1;min-width:0;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chips b{font-weight:600;white-space:nowrap;margin-left:12px}
 .chips .none{color:var(--sec);padding:10px 2px}
+.chips .chip-h{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.02em;padding:4px 4px 0}
+.chips .chip-sep{height:1px;background:var(--sep);margin:6px 4px 2px}
 .meta .dot{width:8px;height:8px;margin-right:5px;vertical-align:0}
 .card .seg{margin:0 0 12px}
 .hist-seg{margin:12px 0 0}.hist-seg button{display:grid;place-items:center}.hist-seg svg{width:20px;height:20px;display:block}

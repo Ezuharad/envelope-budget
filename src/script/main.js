@@ -46,7 +46,7 @@
 //     under the chart shows it.
 //   • Tap an envelope for its own chart and expenses. Tap an expense to edit
 //     it (amount, title, note, date, envelope); swipe left to delete.
-// Expenses tab (the red count is charges waiting in the Inbox)
+// Ledger tab (the red count is charges waiting in the Inbox)
 //   • Inbox: charges imported through Plaid (Settings → Plaid Keys, then
 //     connect your card). New ones arrive each time the app opens, or pull
 //     down to sync. Tap one to put it in an envelope or the Trash; "Always do
