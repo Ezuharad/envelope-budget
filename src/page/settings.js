@@ -1,5 +1,7 @@
-// Settings and its sheets (Request With, Plaid Keys). Banks are on the Accounts tab.
-import { CARD_WARN_DEFAULT, cardWarnPct, showsCents } from "../shared/rules.js";
+// Settings and its sheets (Request With, Plaid Keys). Accounts (with the
+// banks) and Merchants open from its first group.
+import { CARD_WARN_DEFAULT, cardWarnPct, showsCents, signInNeeded } from "../shared/rules.js";
+import { accountsSheet } from "./accounts.js";
 import { bank, bankState, plaidMsg } from "./bank.js";
 import { plaid, post, save } from "./bridge.js";
 import { data } from "./data.js";
@@ -15,7 +17,11 @@ export function settingsSheet() {
   const nRules = () => Object.keys(bank.rules).length || "";
   const { sheet, close, live } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
-      <div class="form-title" style="margin-top:6px">Envelopes and widgets show</div>
+      <div class="group" style="margin-top:6px">
+        <button class="set-row" id="accts"><span>Accounts</span><i class="alert-dot" id="acctdot" aria-label="A bank needs you to sign in again" ${signInNeeded(data) ? "" : "hidden"}></i>${I.disc}</button>
+        <button class="set-row" id="rules"><span>Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
+      </div>
+      <div class="form-title">Envelopes and widgets show</div>
       <div class="seg" style="margin:0"><button data-bars="left" class="${barsSpent() ? "" : "on"}">Money Left</button><button data-bars="spent" class="${barsSpent() ? "on" : ""}">Money Spent</button></div>
       <label class="toggle roomy"><span>Show Cents</span><input type="checkbox" id="cents" ${showsCents(data) ? "checked" : ""}><i></i></label>
       <div class="form-title">Credit cards turn orange at</div>
@@ -23,7 +29,6 @@ export function settingsSheet() {
       <div class="form-title">Bank</div>
       <div class="group">
         <button class="set-row" id="keys"><span>Plaid Keys</span><span class="val" id="keysval">${bankState.configured ? "Saved" : "Not set"}</span>${I.disc}</button>
-        <button class="set-row" id="rules"><span>Remembered Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
       </div>
       <div class="form-title">Payment requests</div>
       <div class="group"><button class="set-row" id="pay"><span>Request With</span><span class="val" id="payval">${payName()}</span>${I.disc}</button></div>
@@ -32,6 +37,7 @@ export function settingsSheet() {
     $("#payval", sheet).textContent = payName();
     $("#keysval", sheet).textContent = bankState.configured ? "Saved" : "Not set";
     $("#nrules", sheet).textContent = nRules();
+    $("#acctdot", sheet).hidden = !signInNeeded(data);
   };
   live(refresh);
   mountAbout(sheet);
@@ -39,6 +45,7 @@ export function settingsSheet() {
   $("#pay", sheet).onclick = () => paymentsSheet();
   $("#keys", sheet).onclick = () => plaidKeysSheet(refresh);
   $("#rules", sheet).onclick = () => merchantsSheet(refresh);
+  $("#accts", sheet).onclick = () => accountsSheet();
   sheet.addEventListener("click", e => {
     const w = e.target.closest("[data-warn]"); if (!w) return;
     const p = Number(w.dataset.warn);

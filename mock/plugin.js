@@ -37,7 +37,7 @@ function addConnectedBank(d, { name, sortedHistory = false } = {}) {
   const day = n => { const t = simNow(); t.setDate(t.getDate() - n); return ymd(t); };
   d.bank = Object.assign({ items: [], inbox: [], ignored: [], rules: {}, ruleNames: {} }, d.bank || {});
   name = name || BANKS.slice(2).concat(BANKS).find(b => !d.bank.items.some(i => i.name === b)) || "Bank";
-  // The sample bank also has checking and savings accounts, so the Accounts tab shows cash too (and has two to rearrange).
+  // The sample bank also has checking and savings accounts, so Settings → Accounts shows cash too (and has two to rearrange).
   // Same last four digits as the fake sign-in page gives, so connecting this
   // bank again there is caught as connecting it twice.
   const it = plaid.createItem({ name, accounts: [{ name: "Credit Card", mask: "1234", type: "credit" },

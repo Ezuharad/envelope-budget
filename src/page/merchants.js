@@ -1,4 +1,4 @@
-// Remembered merchants (Settings).
+// Settings → Merchants.
 // Remembered merchants: charges from these skip the Inbox and go straight
 // into their envelope. Search, tap to edit, swipe left to delete.
 import { addFromBank, bank, merchantKey } from "./bank.js";

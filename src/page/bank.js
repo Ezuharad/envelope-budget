@@ -2,12 +2,13 @@
 // The page never talks to Plaid directly: it asks the Scriptable side,
 // which holds the keys in the Keychain, and merges what comes back.
 import { needsLogin, pad } from "../shared/rules.js";
+import { accountsSheet } from "./accounts.js";
 import { plaid, save } from "./bridge.js";
 import { data, trashMoved } from "./data.js";
 import { $, esc, nowYM, uid } from "./helpers.js";
 import { envById } from "./model.js";
-import { render, renderTabbar, state } from "./render.js";
-import { openSheet, toast } from "./sheets.js";
+import { render, state } from "./render.js";
+import { closeAllSheets, openSheet, toast } from "./sheets.js";
 
 export const bank = data.bank;
 // The Trash keeps things for 30 days.
@@ -148,7 +149,7 @@ export async function syncBank(manual) {
   // Banks with importing off still get their balances.
   const items = bank.items.filter(i => !i.error || !needsLogin(i.error.error_code) || manual);
   if (!items.length) { if (manual) toast("Nothing to sync"); return; }
-  bankState.syncing = true; if (state.tab === "arch" || state.tab === "acct") render();
+  bankState.syncing = true; render();
   try {
     const results = await plaid("sync", { items: items.map(i => ({ item_id: i.item_id, ...(!imports(i) ? { balancesOnly: true } : { cursor: i.cursor }),
       ...(i.institution_id ? {} : { needInstitution: true }) })) });
@@ -198,7 +199,7 @@ function afterConnect(r, itemId, addAccounts) {
       // The same accounts twice would mean every charge and balance twice:
       // undo the new connection and keep the one there is.
       plaid("remove", { itemId: r.item_id }).catch(() => {});
-      state.tab = "acct"; state.acctView = "banks"; render();
+      accountsSheet("banks");
       alreadyConnectedSheet(dup);
       return;
     }
@@ -216,7 +217,7 @@ function afterConnect(r, itemId, addAccounts) {
     if (other) {
       if (!imports(other)) setImport(it, false);
       save(); toast(`Added to ${other.name}`);
-      state.tab = "acct"; state.acctView = "accounts"; render();
+      accountsSheet("accounts");
       setTimeout(() => syncBank(true), 1500);
       return;
     }
@@ -250,8 +251,9 @@ function alreadyConnectedSheet(it) {
   $("#no", sheet).onclick = close;
   $("#add", sheet).onclick = () => { close(); connectBank(it.item_id, true); };
 }
-// A newly connected bank: import its charges into the Inbox, or only show
-// its balances (importing off, as on its page)? One has to be picked.
+// A newly connected bank: import its charges into the Inbox (sheets close
+// to show it), or only show its balances (importing off, as on its page;
+// Settings → Accounts shows them)? One has to be picked.
 function askImport(itemId) {
   const it = bankItem(itemId); if (!it) return;
   const { sheet, close, guard } = openSheet(`
@@ -262,9 +264,8 @@ function askImport(itemId) {
   const go = importing => {
     setImport(it, importing);
     save(); close();
-    if (importing) { state.tab = "arch"; state.expView = "inbox"; }
-    else { state.tab = "acct"; state.acctView = "accounts"; }
-    render();
+    if (importing) { closeAllSheets(); state.tab = "arch"; state.expView = "inbox"; state.edit = false; scrollTo(0, 0); render(); }
+    else accountsSheet("accounts");
     setTimeout(() => syncBank(true), 1500);
   };
   $("#imp", sheet).onclick = () => go(true);
@@ -284,6 +285,6 @@ export async function initBank() {
     for (const it of bank.items) if (!s.items.includes(it.item_id)) it.error = { error_code: "NO_TOKEN", error_message: "Reconnect on this phone." };
   } catch (e) {}
   bankState.ready = true;
-  if (state.tab === "arch" || state.tab === "acct") render(); else renderTabbar();
+  render();
   syncBank(false);
 }

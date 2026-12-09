@@ -1,6 +1,5 @@
 // App state, drawing the current tab and the tab bar, budget meters.
 import { barFrac, showsSpent, signInNeeded } from "../shared/rules.js";
-import { accountsTabHTML } from "./accounts.js";
 import { bank } from "./bank.js";
 import { mountHist } from "./charts.js";
 import { data } from "./data.js";
@@ -12,7 +11,9 @@ import { I } from "./icons.js";
 import { ensureSnapshot } from "./model.js";
 import { payCfg } from "./payments.js";
 
-const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}</button>`;
+// The gear has a red dot while a bank needs you to sign in again (it's in
+// Settings → Accounts → Banks).
+const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}${signInNeeded(data) ? `<em class="badge dot" aria-label="A bank needs you to sign in again"></em>` : ""}</button>`;
 // Large title at the top of each tab, with the Settings gear (and anything
 // else given, like Done) on the same line.
 export const title = (name, extra = "") => `<div class="title-row"><h1 class="large">${name}</h1><span class="title-acts">${extra}${gearBtn()}</span></div>`;
@@ -33,17 +34,15 @@ export function render() {
   document.body.classList.toggle("edit", state.edit);
   if (state.tab === "env") view.innerHTML = envHTML();
   else if (state.tab === "arch") view.innerHTML = expensesHTML();
-  else if (state.tab === "acct") view.innerHTML = accountsTabHTML();
   else { view.innerHTML = histHTML(); mountCards(); mountHist(); }
   renderTabbar();
 }
-export function renderTabbar() {
+function renderTabbar() {
   const n = bank.inbox.length;
   $("#tabbar").innerHTML =
     `<button data-act="tab" data-id="env" class="${state.tab === "env" ? "on" : ""}">${I.env}<span>Envelopes</span></button>` +
     `<button data-act="tab" data-id="hist" class="${state.tab === "hist" ? "on" : ""}">${I.chart}<span>History</span></button>` +
-    `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}"><span class="ico">${I.list}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Ledger</span></button>` +
-    `<button data-act="tab" data-id="acct" class="${state.tab === "acct" ? "on" : ""}"><span class="ico">${I.wallet}${signInNeeded(data) ? `<em class="badge dot" aria-label="A bank needs you to sign in again"></em>` : ""}</span><span>Accounts</span></button>`;
+    `<button data-act="tab" data-id="arch" class="${state.tab === "arch" ? "on" : ""}"><span class="ico">${I.list}${n ? `<em class="badge">${n > 99 ? "99+" : n}</em>` : ""}</span><span>Ledger</span></button>`;
 }
 
 // Envelopes (and widgets) show what's left: bars full at the start of the

@@ -200,6 +200,16 @@ async function openApp(browser, { data, screen = SCREENS.mini, colorScheme = "li
     // Wait for pending saves to reach the script, then return saved data.
     saved: async () => { await sleep(150); return ctx.saved; },
     sheet: () => page.locator(".layer").last(),
+    // Settings → Accounts (a tab before 2.15), on the sub-tab given.
+    openAccounts: async (view = "accounts") => {
+      if (!await page.locator(".layer:not(.closing) #acctBody").count()) {
+        if (!await page.locator(".layer:not(.closing) #accts").count()) { await page.click('[data-act="settings"]'); await sleep(450); }
+        await page.locator(".layer:not(.closing) #accts").click(); await sleep(450);
+      }
+      await page.locator(`.layer:not(.closing) [data-act="acctview"][data-id="${view}"]`).click(); await sleep(200);
+    },
+    // The open Accounts sheet.
+    accounts: () => page.locator(".layer:not(.closing):has(#acctBody) .sheet"),
     close: () => { ctx.closed = true; return page.close(); },
   };
 }

@@ -17,7 +17,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .link{color:var(--blue);font-size:17px;padding:10px 0}
 .link:disabled{color:var(--ter)}
 .bold{font-weight:600}
-.icon{color:var(--blue);width:44px;height:44px;display:grid;place-items:center;margin-right:-10px}
+.icon{color:var(--blue);width:44px;height:44px;display:grid;place-items:center;margin-right:-10px;position:relative}
+.icon .badge.dot{top:7px;left:28px}
 .icon svg{width:24px;height:24px}
 .large{font-size:34px;font-weight:700;letter-spacing:.3px;margin:0 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
@@ -45,6 +46,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;to
 .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .meter{margin:7px 0 5px}
 .meta{font-size:13px;color:var(--sec);font-variant-numeric:tabular-nums}
+.meta.neg{color:var(--red)}
 .amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .amt small{display:block;font-size:12px;font-weight:400;color:var(--sec)}
 #envList .amt{flex:none;width:calc(var(--amt) + 2px)}
@@ -266,9 +268,11 @@ transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .bank-card .conn .disclosure,.acct .disclosure{align-self:center}
 .bank-card .conn{min-height:66px}
 .bank-card .conn .name{font-size:19px;font-weight:700}
-.acct{display:flex;align-items:center;gap:10px;width:100%;padding:6px 16px 6px 58px;min-height:48px;text-align:left;position:relative;font-size:15px}
-.acct::before{content:"";position:absolute;left:58px;right:16px;top:0;height:.5px;background:var(--sep)}
-.acct-ico{width:20px;height:20px;color:var(--sec);flex:none;display:flex}.acct-ico svg{width:20px;height:20px}
+/* An account under its bank: the full width, its icon under the bank's. */
+.acct{display:flex;align-items:center;gap:12px;width:100%;padding:6px 16px;min-height:48px;text-align:left;position:relative;font-size:15px}
+.acct::before{content:"";position:absolute;left:16px;right:16px;top:0;height:.5px;background:var(--sep)}
+.acct-ico{width:30px;height:20px;color:var(--sec);flex:none;display:flex;justify-content:center}.acct-ico svg{width:20px;height:20px}
+#bankAccts .acct:first-child::before{display:none}
 .acct .main{flex:1;min-width:0}
 .acct-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pickenv .tick{display:flex;visibility:hidden}.pickenv .tick svg{color:var(--blue)}
@@ -278,7 +282,7 @@ transition:all .25s;z-index:60;white-space:nowrap;pointer-events:none}
 .exp-seg button{display:flex;align-items:center;justify-content:center;gap:5px;font-variant-numeric:tabular-nums}.exp-seg svg{width:20px;height:20px;display:block}.exp-seg button:first-child svg{width:24px;height:24px;margin:-2px 0}
 .mi{display:inline-flex;width:13px;height:13px;margin-right:5px;vertical-align:-2px;color:var(--sec)}.mi svg{width:13px;height:13px}
 /* Banks: account flags (not importing, hidden) after its type and number */
-.bank-card .acct .meta .mi:first-of-type,.acct-show .flags .mi:first-child{margin-left:7px}
+.acct .meta .mi:first-of-type{margin-left:7px}
 .pend .name,.pend .amt{font-style:italic}
 .swipe-del.restore{background:var(--blue)}
 .trash-ico{display:flex;width:18px;margin-right:8px;flex:none;font-style:normal}.trash-ico svg{width:18px;height:18px;color:var(--sec)!important}
@@ -292,7 +296,7 @@ justify-content:flex-start;gap:1px;transition:opacity .2s,filter .2s;text-shadow
 .tm-cell.dim{filter:saturate(.35);opacity:.35!important}
 .tm-cell.sel{box-shadow:inset 0 0 0 2px var(--card)}
 
-/* Accounts tab */
+/* Settings → Accounts */
 .hero-lines{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:15px;font-variant-numeric:tabular-nums}
 .hero-lines div{display:flex;justify-content:space-between;color:var(--sec)}.hero-lines b{font-weight:600;color:var(--label)}
 .acct-list .amt{flex:none;min-width:calc(var(--amt) + 2px)}
@@ -307,12 +311,11 @@ justify-content:flex-start;gap:1px;transition:opacity .2s,filter .2s;text-shadow
 body:not(.edit) .acct-row:active{background:var(--fill)}
 .badge.dot{min-width:10px;width:10px;height:10px;padding:0;top:0;left:22px}
 .alert-dot{position:relative;top:-6px;width:8px;height:8px;border-radius:50%;background:var(--red);flex:none}
+.set-row .alert-dot{top:0;width:10px;height:10px}
+.head-spin{justify-self:start;display:flex;width:22px;height:22px;color:var(--sec)}.head-spin svg{width:22px;height:22px;animation:spin .8s linear infinite}
+.head-spin[hidden]{display:flex;visibility:hidden}
 .acct-facts{margin-top:18px}
 .toggle.roomy{min-height:52px;font-size:17px}
 .acct-facts .conn{min-height:46px}.acct-facts .val{color:var(--sec);font-variant-numeric:tabular-nums}
 .amount.orange{color:var(--orange)}.amount.red{color:var(--red)}
-.acct-show input{display:none}
-.acct-show i{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:none;transition:background .2s}
-.acct-show i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
-.acct-show input:checked+i{background:var(--green)}.acct-show input:checked+i::after{transform:translateX(20px)}
 .hidden-acct .main{opacity:.5}

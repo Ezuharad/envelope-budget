@@ -6,6 +6,8 @@ import { $ } from "./helpers.js";
 import { liveSheets } from "./render.js";
 
 let lockY = 0;
+// Every open sheet's close, for closeAllSheets.
+const closers = new Set();
 const lockPage = () => {
   if (document.querySelectorAll(".layer:not(.closing)").length) return;
   lockY = scrollY; document.body.style.top = `-${lockY}px`; document.body.classList.add("locked");
@@ -32,6 +34,7 @@ export function openSheet(inner, cls = "") {
   if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
   const hooks = [];
   const close = () => {
+    closers.delete(close);
     hooks.splice(0).forEach(f => f());
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // While it slides away, touches go to the screen behind it.
@@ -40,6 +43,7 @@ export function openSheet(inner, cls = "") {
     if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); }
     setTimeout(() => layer.remove(), 320);
   };
+  closers.add(close);
   // guard(fn): while fn() is false, Done-style closing (the backdrop, swiping
   // down) is refused; the sheet springs back and onRefuse() runs.
   let guard = null, onRefuse = null;
@@ -58,6 +62,8 @@ export function openSheet(inner, cls = "") {
   }, { passive: true });
   sheet.addEventListener("touchmove", e => {
     if (!drag) return;
+    // Dragging a row to reorder it (the Accounts sheet) isn't a swipe.
+    if (document.body.classList.contains("dragging")) { drag = null; return; }
     const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
     if (!drag.on) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
@@ -80,9 +86,12 @@ export function openSheet(inner, cls = "") {
   sheet.addEventListener("touchend", endDrag);
   sheet.addEventListener("touchcancel", endDrag);
   // live(fn): fn runs after every render while the sheet is open.
+  // onClose(fn): fn runs when it closes, however that happens.
   const live = fn => { liveSheets.add(fn); hooks.push(() => liveSheets.delete(fn)); };
-  return { sheet, close, live, dismiss, guard: (fn, refused) => { guard = fn; onRefuse = refused; } };
+  return { sheet, close, live, dismiss, onClose: fn => { hooks.push(fn); }, guard: (fn, refused) => { guard = fn; onRefuse = refused; } };
 }
+// Close every open sheet (to show a tab, like the Inbox after connecting a bank).
+export function closeAllSheets() { [...closers].forEach(c => c()); }
 
 export function toast(msg) {
   document.querySelectorAll(".toast").forEach(t => t.remove());   // newest replaces any still showing

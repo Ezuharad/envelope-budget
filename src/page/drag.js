@@ -1,6 +1,7 @@
-// Hold an envelope (or an account, on the Accounts tab) to jiggle, then drag
-// to reorder. Accounts move only within their group (Cash, Credit Cards…):
-// each group is its own list.
+// Hold an envelope (or an account, in Settings → Accounts) to jiggle, then
+// drag to reorder. Accounts move only within their group (Cash, Credit
+// Cards…): each group is its own list. In a sheet, the sheet scrolls, not
+// the page.
 import { saveAcctOrder } from "./accounts.js";
 import { setEdit, suppressTaps } from "./actions.js";
 import { save } from "./bridge.js";
@@ -11,6 +12,8 @@ import { render, state } from "./render.js";
 
 let drag = null;
 const ROWS = "#envList .env, .acct-list .acct-row";
+// How far the page (or the sheet the row is in) is scrolled.
+const scrolled = () => drag.sc ? drag.sc.scrollTop : scrollY;
 // Called once at start.
 export function initDrag() {
   document.addEventListener("touchstart", e => {
@@ -18,7 +21,8 @@ export function initDrag() {
     const row = targetOf(e).closest(ROWS);
     if (!row || targetOf(e).closest(".del")) return;
     const t = e.touches[0];
-    drag = { row, sx: t.clientX, sy: t.clientY, cy: t.clientY, scroll0: scrollY, active: false, timer: 0 };
+    drag = { row, sc: row.closest(".sheet"), sx: t.clientX, sy: t.clientY, cy: t.clientY, scroll0: 0, active: false, timer: 0 };
+    drag.scroll0 = scrolled();
     if (state.edit && targetOf(e).closest(".grip")) startDrag();
     else drag.timer = setTimeout(() => { if (!state.edit) setEdit(true); startDrag(); }, 420);
   }, { passive: true });
@@ -45,7 +49,7 @@ function startDrag() {
   const rows = /** @type {HTMLElement[]} */ ([...drag.row.parentElement.children].filter(r => r.matches(ROWS)));
   drag.rows = rows;
   drag.index = drag.target = rows.indexOf(drag.row);
-  drag.mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + scrollY + b.height / 2; });
+  drag.mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + scrolled() + b.height / 2; });
   drag.pitch = rows.length > 1 ? drag.mids[1] - drag.mids[0] : drag.row.offsetHeight;
   drag.active = true;
   document.body.classList.add("dragging");
@@ -56,7 +60,7 @@ function startDrag() {
 }
 
 function updateDrag() {
-  const dy = (drag.cy + scrollY) - (drag.sy + drag.scroll0);
+  const dy = (drag.cy + scrolled()) - (drag.sy + drag.scroll0);
   drag.row.style.transform = `translateY(${dy}px) scale(1.03)`;
   const c = drag.mids[drag.index] + dy;
   let t = 0;
@@ -77,11 +81,12 @@ function updateDrag() {
 
 function autoScroll() {
   if (!drag || !drag.active) return;
-  const top = 90, bottom = innerHeight - 140;
+  const box = drag.sc && drag.sc.getBoundingClientRect();
+  const top = box ? box.top + 70 : 90, bottom = box ? box.bottom - 40 : innerHeight - 140;
   let v = 0;
   if (drag.cy < top) v = -Math.ceil((top - drag.cy) / 8);
   else if (drag.cy > bottom) v = Math.ceil((drag.cy - bottom) / 8);
-  if (v) { scrollBy(0, v); updateDrag(); }
+  if (v) { if (drag.sc) drag.sc.scrollTop += v; else scrollBy(0, v); updateDrag(); }
   drag.raf = requestAnimationFrame(autoScroll);
 }
 

@@ -2,8 +2,6 @@
 export const I = {
   grip: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   env: '<svg viewBox="0 0 28 28"><rect x="3.5" y="6.5" width="21" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 8.5l9.5 6.5 9.5-6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
-  // Accounts tab: a wallet with a card peeking out.
-  wallet: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M7 8.5l11.5-3.3a1.5 1.5 0 0 1 1.9 1.1l.5 2.2"/><rect x="4.5" y="8.5" width="19" height="14" rx="2.5"/><path d="M23.5 13h-4.2a2.5 2.5 0 0 0 0 5h4.2"/><circle cx="19.6" cy="15.5" r=".4" fill="currentColor"/></svg>',
   // History tab: bars, for looking back at spending in general.
   chart: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4.5" y="13" width="5" height="10.5" rx="1.3"/><rect x="11.5" y="5" width="5" height="18.5" rx="1.3"/><rect x="18.5" y="9.5" width="5" height="14" rx="1.3"/></svg>',
   list: '<svg viewBox="0 0 28 28"><path d="M10 8h13M10 14h13M10 20h13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="5.5" cy="8" r="1.4" fill="currentColor"/><circle cx="5.5" cy="14" r="1.4" fill="currentColor"/><circle cx="5.5" cy="20" r="1.4" fill="currentColor"/></svg>',

@@ -61,7 +61,7 @@ export const actions = {
   bankreconnect: id => connectBank(id),
   bankfinish: () => finishPending(),
   expview: id => inPlace(() => { state.expView = id; render(); }),
-  acctview: id => inPlace(() => { state.acctView = id; state.edit = false; render(); }),
+  acctview: id => { state.acctView = id; state.edit = false; render(); },
   acct: id => { if (!state.edit) accountSheet(id); },
   accthide: id => confirmHide(id),
   sort: id => sortSheet(id),
@@ -74,7 +74,10 @@ export const actions = {
 export function initTaps() {
   document.addEventListener("click", e => {
     if (Date.now() < suppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
-    if (targetOf(e).closest(".layer")) return;
+    // Sheets handle their own taps, except ones marked "acts" (Accounts),
+    // whose header (Done) is still the sheet's own.
+    const layer = targetOf(e).closest(".layer");
+    if (layer && (!layer.classList.contains("acts") || targetOf(e).closest(".sheet-head"))) return;
     const sw = targetOf(e).closest(".swipe");
     if (openSwipe && (!sw || sw !== openSwipe || !targetOf(e).closest(".swipe-del,.swipe-right"))) { closeSwipe(openSwipe); return; }
     const el = targetOf(e).closest("[data-act]");

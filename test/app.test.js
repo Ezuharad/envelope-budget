@@ -5,7 +5,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { launchBrowser, openApp, sleep, SCRIPT_FILE, signed } = require("./harness");
 const { newReleaseKeys } = require("../src/shared/verify.js");
-const { makeData, TODAY, M, Y } = require("./fixtures");
+const { makeData, TODAY, M, Y, FIXED_NOW } = require("./fixtures");
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -540,7 +540,7 @@ function withInbox() {
 }
 
 test("ledger: Inbox, Archive and Trash sub-tabs; the Inbox count is on the Ledger tab", () => withApp(async ({ page }) => {
-  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Ledger", "Accounts"]);
+  assert.deepEqual(await page.$$eval("#tabbar button span:last-child", e => e.map(x => x.textContent)), ["Envelopes", "History", "Ledger"], "Accounts moved into Settings in 2.15");
   assert.equal(await page.locator('[data-id="arch"] .badge').innerText(), "3");
   await page.click('[data-act="tab"][data-id="arch"]');
   // Opens on the Inbox when something's waiting.
@@ -1174,9 +1174,8 @@ test("tabs: dragging along the tab bar switches tabs as the finger passes over t
   assert.equal(await page.locator("h1.large").first().innerText(), "Ledger");
 }));
 
-test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", () => withApp(async ({ page, saved }) => {
-  await page.click('[data-act="tab"][data-id="acct"]');
-  await sleep(300);
+test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", () => withApp(async ({ page, saved, openAccounts, accounts }) => {
+  await openAccounts();
   const names = () => page.locator(".acct-row .name").evaluateAll(e => e.map(x => x.firstChild.textContent));
   assert.deepEqual(await names(), ["Checking", "Savings", "Card"]);
   // Hold Savings, then drag it above Checking.
@@ -1186,8 +1185,9 @@ test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", 
   assert.deepEqual(await names(), ["Savings", "Checking", "Card"]);
   assert.deepEqual((await saved()).bank.acctOrder, ["i:s", "i:c", "i:k"]);
   assert.equal(await page.locator("body.edit").count(), 1, "jiggling");
+  assert.equal(await accounts().count(), 1, "the sheet stays open (not swiped down by the drag)");
   await page.locator('.acct-row[data-id="i:c"]').click({ force: true });
-  assert.equal(await page.locator(".layer").count(), 0, "tapping while jiggling opens nothing");
+  assert.equal(await page.locator(".layer").count(), 2, "tapping while jiggling opens nothing (Settings and Accounts are open)");
   // ⊖ asks, then hides.
   await page.locator('.acct-row[data-id="i:c"] .del').click({ force: true });
   await sleep(400);
@@ -1195,8 +1195,13 @@ test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", 
   await sleep(400);
   assert.deepEqual(await names(), ["Savings", "Card"]);
   assert.equal((await saved()).bank.items[0].accounts.c.hidden, true);
-  await page.click("#editBtn");
+  // Done stops the jiggling first, then closes the sheet.
+  await accounts().locator("#done").click();
   assert.equal(await page.locator("body.edit").count(), 0);
+  assert.equal(await accounts().count(), 1);
+  await accounts().locator("#done").click();
+  await sleep(400);
+  assert.equal(await accounts().count(), 0);
 }, { keychain: KEYS, data: (() => {
   const d = makeData();
   const bal = c => ({ current: c, available: c, limit: null });
@@ -1207,28 +1212,93 @@ test("accounts: hold to jiggle, drag within a group, ⊖ hides (after asking)", 
   return d;
 })() }));
 
+// One bank with checking, savings and a card (all synced just now).
+function acctData(extra = {}) {
+  const d = makeData();
+  const bal = c => ({ current: c, available: c, limit: null });
+  d.bank = { items: [{ item_id: "i", name: "Bank", since: "2026-11-01", cursor: "x", lastSync: FIXED_NOW, error: null, ...extra, accounts: {
+    c: { name: "Checking", type: "depository", bal: bal(100000) }, s: { name: "Savings", type: "depository", bal: bal(500000) },
+    k: { name: "Card", type: "credit", bal: { current: 20000, available: 480000, limit: 500000 } } } }],
+    inbox: [], ignored: [], rules: {}, ruleNames: {} };
+  return d;
+}
+
+test("accounts: in Settings, above Merchants; the gear and the row get a red dot when a bank needs sign-in", async () => {
+  await withApp(async ({ page, sheet }) => {
+    assert.equal(await page.locator('[data-act="settings"] .badge.dot').count(), 0);
+    await page.click('[data-act="settings"]');
+    await sleep(450);
+    assert.deepEqual((await sheet().locator(".group").first().locator(".set-row span:first-child").allInnerTexts()), ["Accounts", "Merchants"]);
+    assert.equal(await sheet().locator("#acctdot").isVisible(), false);
+  }, { keychain: { ...KEYS, "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "t" }, data: acctData() });
+  await withApp(async ({ page, sheet, openAccounts, accounts }) => {
+    assert.equal(await page.locator('[data-act="settings"] .badge.dot').count(), 1, "on the gear");
+    await page.click('[data-act="settings"]');
+    await sleep(450);
+    assert.equal(await sheet().locator("#acctdot").isVisible(), true, "on the Accounts row");
+    await openAccounts();
+    assert.equal(await accounts().locator('[data-id="banks"] .alert-dot').count(), 1, "and on Banks");
+    await openAccounts("banks");
+    const status = accounts().locator(".bank-card .conn .meta");
+    assert.equal(await status.innerText(), "Needs you to sign in again");
+    const red = await page.evaluate(() => { const x = document.createElement("i"); x.className = "neg"; document.body.append(x); const v = getComputedStyle(x).color; x.remove(); return v; });
+    assert.equal(await status.evaluate(e => getComputedStyle(e).color), red, "in red");
+  }, { keychain: { ...KEYS, "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "t" }, data: acctData({ error: { error_code: "ITEM_LOGIN_REQUIRED", error_message: "x" } }) });
+});
+
+test("accounts: Show on Accounts is on each account's page; its bank's page just lists them", () => withApp(async ({ page, saved, sheet, openAccounts, accounts }) => {
+  await openAccounts();
+  const names = () => accounts().locator(".acct-row .name").evaluateAll(e => e.map(x => x.firstChild.textContent));
+  await accounts().locator('.acct-row[data-id="i:s"]').click();
+  await sleep(450);
+  assert.match(await sheet().innerText(), /Import Charges[\s\S]*Show on Accounts[\s\S]*Count in Totals/);
+  await sheet().locator("label:has(#show)").click();
+  assert.equal((await saved()).bank.items[0].accounts.s.hidden, true);
+  assert.deepEqual(await names(), ["Checking", "Card"], "gone from the list behind");
+  await sheet().locator("#done").click();
+  await sleep(400);
+  // Banks still lists it (faded, with the hidden icon); its page brings it back.
+  await openAccounts("banks");
+  assert.equal(await accounts().locator('.bank-card .acct[data-id="i:s"] [aria-label="Hidden"]').count(), 1);
+  await accounts().locator(".bank-card .conn").click();
+  await sleep(450);
+  assert.equal(await sheet().locator('input[type="checkbox"]').count(), 0, "no switches on the bank's page");
+  assert.deepEqual(await sheet().locator(".acct .acct-name").allInnerTexts(), ["Checking", "Savings", "Card"]);
+  await sheet().locator('.acct[data-id="i:s"]').click();
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "Savings");
+  assert.equal(await sheet().locator("#bank").count(), 0, "no way back to the bank from here (it's underneath)");
+  await sheet().locator("label:has(#show)").click();
+  assert.equal((await saved()).bank.items[0].accounts.s.hidden, undefined);
+  await sheet().locator("#done").click();
+  await sleep(400);
+  assert.equal(await sheet().locator('.acct[data-id="i:s"] [aria-label="Hidden"]').count(), 0, "the bank's page follows");
+  await sheet().locator("#done").click();
+  await sleep(400);
+  await openAccounts();
+  assert.deepEqual(await names(), ["Checking", "Savings", "Card"]);
+}, { keychain: { ...KEYS, "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "t" }, data: acctData() }));
+
 test("envelopes: the line under each bar says what the amounts are", () => withApp(async ({ page }) => {
   for (const t of await page.locator("#envList .env .meta").allInnerTexts())
     assert.match(t, /^\$[\d,]+\.\d\d spent of \$[\d,]+\.\d\d$/);
 }));
 
-test("files from before 2.12: a bank with importing off becomes accounts with Import Charges off", () => withApp(async ({ page, saved }) => {
-  await page.click('[data-act="tab"][data-id="acct"]');
-  await page.click('[data-act="acctview"][data-id="banks"]');
+test("files from before 2.12: a bank with importing off becomes accounts with Import Charges off", () => withApp(async ({ page, saved, openAccounts }) => {
+  await openAccounts("banks");
   assert.equal(await page.locator('.bank-card .acct [aria-label="Not importing"]').count(), 1);
   const it = (await saved()).bank.items[0];
   assert.equal(it.disabled, undefined);
   assert.equal(it.accounts.a.noImport, true);
 }, { keychain: { ...KEYS, "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "t" }, data: withInbox() }));
 
-test("banks: two connections to the same bank show as one bank; Disconnect covers both", () => withApp(async ({ page, saved }) => {
-  await page.click('[data-act="tab"][data-id="acct"]');
-  await page.click('[data-act="acctview"][data-id="banks"]');
+test("banks: two connections to the same bank show as one bank; Disconnect covers both", () => withApp(async ({ page, saved, openAccounts }) => {
+  await openAccounts("banks");
   assert.equal(await page.locator(".bank-card").count(), 2, "Chase (two connections) and Other Bank");
   assert.match(await page.locator(".bank-card").first().innerText(), /Chase[\s\S]*Freedom[\s\S]*Sapphire/);
   await page.locator(".bank-card .conn").first().click();
   await sleep(450);
-  assert.match(await page.locator(".layer .sheet").innerText(), /Freedom[\s\S]*Sapphire/);
+  assert.match(await page.locator(".layer").last().locator(".sheet").innerText(), /Freedom[\s\S]*Sapphire/);
   await page.locator(".layer #unlink").click();
   await sleep(500);
   await page.locator(".layer #yes").click();

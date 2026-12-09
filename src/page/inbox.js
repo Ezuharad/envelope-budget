@@ -67,13 +67,14 @@ function sortListHTML() {
   return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
 }
 
-// Pull down at the top of the Ledger or Accounts to sync (called once at start).
+// Pull down at the top of the Ledger to sync (called once at start).
+// Settings → Accounts syncs when it opens instead.
 export function initPullToRefresh() {
   const ind = document.createElement("div");
   ind.id = "ptr"; ind.innerHTML = I.spinner;
   document.body.appendChild(ind);
   let p = null;
-  const can = () => (state.tab === "arch" || state.tab === "acct") && bankState.configured && bank.items.length && !bankState.syncing;
+  const can = () => state.tab === "arch" && bankState.configured && bank.items.length && !bankState.syncing;
   const show = (d, spin) => {
     ind.style.transform = `translate(-50%, ${Math.min(d, 90) * 0.6 - 40}px) rotate(${spin ? 0 : d * 3}deg)`;
     ind.style.opacity = String(Math.min(1, d / 70));

@@ -1,6 +1,7 @@
-// Accounts tab: balances of the connected accounts (Accounts), and the
-// connected banks themselves (Banks), as icon-only sub-tabs.
-// Balances come with every sync (Plaid updates them a few times a day).
+// Settings → Accounts (a tab before 2.15): balances of the connected
+// accounts (Accounts), and the connected banks themselves (Banks), as
+// icon-only sub-tabs. Balances come with every sync (Plaid updates them a
+// few times a day); opening it syncs if the last sync is over 5 minutes old.
 // "After Cards" is the cash in bank accounts minus what's owed on cards;
 // accounts with Count in Totals off (total: false) are listed but left out.
 import { cardTone, cardUsed, cardWarnPct, signInNeeded } from "../shared/rules.js";
@@ -11,7 +12,7 @@ import { data } from "./data.js";
 import { $, esc, fmt } from "./helpers.js";
 import { I } from "./icons.js";
 import { pendingBanner } from "./inbox.js";
-import { render, state, title } from "./render.js";
+import { render, state } from "./render.js";
 import { openSheet } from "./sheets.js";
 
 /** @typedef {import("../shared/types").Account} Account */
@@ -43,13 +44,36 @@ export const acctKey = (itemId, id) => `${itemId}:${id}`;
 const findAcct = key => { const [itemId, id] = key.split(":"); const it = bankItem(itemId); return it && it.accounts[id] ? { it, id, a: it.accounts[id] } : null; };
 
 export const acctView = () => state.acctView || "accounts";
-export function accountsTabHTML() {
+function accountsHTML() {
   const v = acctView();
-  const done = `<button class="link bold" data-act="edit" id="editBtn" ${state.edit ? "" : 'style="visibility:hidden"'}>Done</button>`;
-  return title("Accounts", v === "accounts" ? done : "") + `<div class="seg exp-seg" id="acctSeg">
+  return `<div class="seg exp-seg" id="acctSeg">
         <button data-act="acctview" data-id="accounts" class="${v === "accounts" ? "on" : ""}" aria-label="Accounts">${I.card}</button>
         <button data-act="acctview" data-id="banks" class="${v === "banks" ? "on" : ""}" aria-label="Banks">${I.bank}${signInNeeded(data) ? `<i class="alert-dot"></i>` : ""}</button></div>
       ${v === "banks" ? banksBody() : accountsBody()}`;
+}
+
+// The Accounts sheet, full height. Its rows use the same data-act taps as
+// the tabs (the layer's "acts" class lets initTaps handle them), so holding
+// an account jiggles and drags it here too; while jiggling, Done stops it.
+// Called while it's open, it only switches to the sub-tab given.
+const STALE = 5 * 60 * 1000;
+let acctOpen = false;
+export function accountsSheet(view) {
+  if (view) state.acctView = view;
+  if (acctOpen) { render(); return; }
+  state.edit = false;
+  const { sheet, close, live, onClose } = openSheet(`
+      <div class="sheet-head"><span class="head-spin" id="aspin" aria-label="Syncing" ${bankState.syncing ? "" : "hidden"}>${I.spinner}</span>
+        <div class="sheet-title">Accounts</div><button class="link bold" id="done">Done</button></div>
+      <div id="acctBody">${accountsHTML()}</div>`);
+  sheet.classList.add("full");
+  sheet.closest(".layer").classList.add("acts");
+  acctOpen = true;
+  live(() => { $("#acctBody", sheet).innerHTML = accountsHTML(); $("#aspin", sheet).hidden = !bankState.syncing; });
+  onClose(() => { acctOpen = false; if (state.edit) { state.edit = false; render(); } });
+  $("#done", sheet).onclick = () => { if (state.edit) { state.edit = false; render(); } else close(); };
+  const last = Math.max(0, ...bank.items.map(it => it.lastSync || 0));
+  if (bankState.configured && bank.items.length && Date.now() - last > STALE) syncBank(false);
 }
 
 function noBanks() {
@@ -105,11 +129,11 @@ function accountsBody() {
 }
 
 // The ⊖ in jiggle mode: hide an account (Plaid can't remove one account
-// from a bank). The switch on its bank's page brings it back.
+// from a bank). The Show on Accounts switch on its page brings it back.
 export function confirmHide(key) {
   const f = findAcct(key); if (!f) return;
   const { sheet, close } = openSheet(`
-      <div class="as-group"><div class="as-msg"><b>Hide “${esc(acctName(f.a))}”?</b>It leaves this list and its totals. Its bank's page in Banks can show it again.</div>
+      <div class="as-group"><div class="as-msg"><b>Hide “${esc(acctName(f.a))}”?</b>It leaves this list and its totals. Its page in Banks can show it again.</div>
       <button class="as-btn danger" id="yes">Hide Account</button></div>
       <button class="as-btn cancel" id="no">Cancel</button>`, "as");
   $("#no", sheet).onclick = close;
@@ -120,8 +144,9 @@ export function confirmHide(key) {
   };
 }
 
-// One account: its nickname, balances, Import Charges, Count in Totals, and its bank.
-export function accountSheet(key) {
+// One account: its nickname, balances, Import Charges, Show on Accounts,
+// Count in Totals, and its bank (not when opened from the bank's page).
+export function accountSheet(key, fromBank) {
   const f = findAcct(key); if (!f) return;
   const { it, a } = f;
   const kind = kindOf(a);
@@ -140,8 +165,9 @@ export function accountSheet(key) {
         ${line("Updated", !it.lastSync && a.noImport ? null : esc(it.lastSync ? `Synced ${ago(it.lastSync)}` : "Not synced yet"))}
       </div>
       <label class="toggle roomy" style="margin-top:22px"><span>Import Charges</span><input type="checkbox" id="imp" ${a.noImport ? "" : "checked"}><i></i></label>
+      <label class="toggle roomy"><span>Show on Accounts</span><input type="checkbox" id="show" ${a.hidden ? "" : "checked"}><i></i></label>
       ${kind === "other" ? "" : `<label class="toggle roomy"><span>Count in Totals</span><input type="checkbox" id="tot" ${counted(a) ? "checked" : ""}><i></i></label>`}
-      <div class="group" style="margin-top:22px"><button class="set-row" id="bank"><span>${esc(it.name)}</span><span class="val">Bank</span>${I.disc}</button></div>`);
+      ${fromBank ? "" : `<div class="group" style="margin-top:22px"><button class="set-row" id="bank"><span>${esc(it.name)}</span><span class="val">Bank</span>${I.disc}</button></div>`}`);
   $("#done", sheet).onclick = close;
   // Empty = the bank's name again.
   const nick = $("#nick", sheet);
@@ -159,5 +185,6 @@ export function accountSheet(key) {
   };
   const tot = $("#tot", sheet);
   if (tot) tot.onchange = () => { if (tot.checked) delete a.total; else a.total = false; save(); render(); };
-  $("#bank", sheet).onclick = () => bankSheet(it.item_id);
+  $("#show", sheet).onchange = e => { if (e.target.checked) delete a.hidden; else a.hidden = true; save(); render(); };
+  if (!fromBank) $("#bank", sheet).onclick = () => bankSheet(it.item_id);
 }

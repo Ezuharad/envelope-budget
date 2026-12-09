@@ -43,7 +43,7 @@ async function swipeLeft(page, selector, distance) {
 test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
   const plaid = createFakePlaid();
   const app = await openApp(browser, { data: makeData(), plaid });
-  const { page, ctx, sheet, saved, lastToast } = app;
+  const { page, ctx, sheet, saved, lastToast, openAccounts, accounts } = app;
   const inboxNames = () => page.locator('.swipe-body[data-act="sort"] .name').allInnerTexts();
   try {
     await page.click('[data-act="tab"][data-id="arch"]');
@@ -169,13 +169,24 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(2500);
     assert.equal(await page.locator('[data-act="bankreconnect"]').count(), 0);
 
-    // Accounts tab: balances from the sync; a card's amount owed and limit.
+    // Settings → Accounts: balances from the sync; a card's amount owed and limit.
     d = await saved();
     assert.deepEqual(d.bank.items[0].accounts.acc1.bal, { current: 41230, available: 458770, limit: 500000 });
-    await page.click('[data-act="tab"][data-id="acct"]');
-    await page.click('[data-act="acctview"][data-id="accounts"]');
-    await sleep(300);
-    assert.equal(await page.locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
+    // Opening it syncs when the last sync is over 5 minutes old (there's no pull to sync there).
+    const calls = () => plaid.state.calls.length;
+    await page.clock.fastForward("06:00");
+    const c0 = calls();
+    await openAccounts();
+    await sleep(800);
+    assert.ok(calls() > c0, "synced on opening");
+    assert.equal(await accounts().locator("#aspin").isVisible(), false, "the spinner goes once it's done");
+    await accounts().locator("#done").click();
+    await sleep(400);
+    const c1 = calls();
+    await openAccounts();
+    await sleep(500);
+    assert.equal(calls(), c1, "not again right after");
+    assert.equal(await accounts().locator(".hero-amt").innerText(), "-$412.30", "After Cards: no cash, $412.30 owed");
     assert.match(await page.locator('.acct-row[data-id="item1:acc1"]').innerText(), /Mastercard[\s\S]*Lakeside Credit Union\s*· \$5,000 limit[\s\S]*\$412\.30/);
     // Left out of the totals from its page, and given a nickname.
     await page.click('.acct-row[data-id="item1:acc1"]');
@@ -187,18 +198,14 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.equal((await saved()).bank.items[0].accounts.acc1.total, false);
     await sheet().locator("#done").click();
     await sleep(400);
-    assert.equal(await page.locator(".hero-amt").innerText(), "$0.00");
+    assert.equal(await accounts().locator(".hero-amt").innerText(), "$0.00");
     assert.match(await page.locator(".acct-row.out").innerText(), /Groceries Card[\s\S]*Not in totals/);
 
     // Accounts → Banks: the bank, with its accounts under it.
-    const openBanks = async () => {
-      await page.click('[data-act="tab"][data-id="acct"]');
-      await sleep(300);
-      await page.click('[data-act="acctview"][data-id="banks"]');
-      await sleep(300);
-    };
-    const closeSheets = async () => {
-      while (await page.locator(".layer:not(.closing)").count()) {
+    const openBanks = () => openAccounts("banks");
+    // Close sheets until n are open (2: back to Accounts, over Settings).
+    const closeSheets = async (n = 2) => {
+      while (await page.locator(".layer:not(.closing)").count() > n) {
         await page.locator(".layer:not(.closing)").last().locator("#done").click();
         await sleep(400);
       }
@@ -214,20 +221,11 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sheet().locator("#done").click();
     await sleep(400);
 
-    // The bank's page: accounts, and importing can be turned off without disconnecting.
+    // The bank's page: its accounts (hiding and importing are on each account's own page).
     await page.locator(".bank-card .conn").click();
     await sleep(450);
-    assert.match(await sheet().innerText(), /Show on Accounts Tab[\s\S]*Groceries Card/i);
-    // Each account can be hidden from the Accounts sub-tab (Banks marks it), and shown again.
-    await sheet().locator(".acct-show i").first().click();
-    await sleep(300);
-    assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, true);
-    assert.equal(await sheet().locator(".acct-show").first().locator('[aria-label="Hidden"]').count(), 1);
-    assert.equal(await page.locator(".bank-card .acct").first().locator('[aria-label="Hidden"]').count(), 1);
-    await sheet().locator(".acct-show i").first().click();
-    await sleep(300);
-    assert.equal((await saved()).bank.items[0].accounts.acc1.hidden, undefined);
-    assert.equal(await sheet().locator("#on").count(), 0, "importing is per account, not on the bank's page");
+    assert.match(await sheet().innerText(), /Accounts[\s\S]*Groceries Card/i);
+    assert.equal(await sheet().locator('input[type="checkbox"]').count(), 0, "no switches on the bank's page");
     // Importing is turned off on the account's own page.
     await closeSheets();
     await page.locator(".bank-card .acct").first().click();
@@ -242,8 +240,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     const balanceCalls = () => plaid.state.calls.filter(c => c === "/accounts/get").length;
     const n0 = syncs(), b0 = balanceCalls();
     plaid.state.balance = 99.5;
-    await closeSheets();
-    await pullToSync(page);
+    await closeSheets(0);
+    await pullToSync(page);     // in the Inbox
     assert.equal(syncs(), n0, "no charges imported while importing is off");
     assert.ok(balanceCalls() > b0, "but its balances still update");
     assert.equal((await saved()).bank.items[0].accounts.acc1.bal.current, 9950);
@@ -253,9 +251,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
 
     // Connecting the same bank again is undone (it would double every charge).
     // (Here importing is off, so the syncs below only fetch balances.)
-    await page.click('[data-act="tab"][data-id="acct"]');
-    await page.click('[data-act="acctview"][data-id="banks"]');
-    await page.click('[data-act="bankconnect"]');
+    await openBanks();
+    await accounts().locator('[data-act="bankconnect"]').click();
     await sleep(2500);
     assert.match(await page.locator(".layer .as-msg").innerText(), /Lakeside Credit Union is already connected/);
     assert.equal(await page.locator(".layer:not(.closing) #imp").count(), 0, "not asked about importing");
@@ -289,8 +286,8 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(500);
     d = await saved();
     assert.equal(d.bank.items.length, 0);
-    assert.match(await page.locator("#view").innerText(), /No banks connected/);
-    await closeSheets();
+    assert.match(await accounts().innerText(), /No banks connected/);
+    await closeSheets(0);
     await page.click('[data-act="tab"][data-id="arch"]');
     await page.click('[data-act="expview"][data-id="inbox"]');
     assert.equal(await page.locator(".empty b").innerText(), "Connect your card");
@@ -301,6 +298,33 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
+  }
+});
+
+test("plaid: connecting from Settings → Accounts: Only Show Balances stays there, Import Charges goes to the Inbox", async () => {
+  for (const pick of ["bal", "imp"]) {
+    const plaid = createFakePlaid();
+    const keychain = { "envbudget.plaid.client_id": plaid.KEYS.client_id, "envbudget.plaid.secret": plaid.KEYS.secret, "envbudget.plaid.env": "production" };
+    const app = await openApp(browser, { data: makeData(), plaid, keychain });
+    const { page, accounts, openAccounts } = app;
+    try {
+      await openAccounts("banks");
+      await accounts().locator('[data-act="bankconnect"]').click();
+      await page.locator(`.layer #${pick}`).waitFor({ timeout: 5000 });
+      await page.locator(`.layer #${pick}`).click();
+      await sleep(2500);    // its first sync
+      if (pick === "bal") {
+        assert.equal(await accounts().count(), 1, "Accounts stays open");
+        assert.equal(await accounts().locator('[data-act="acctview"].on').getAttribute("data-id"), "accounts", "on its balances");
+        assert.match(await accounts().locator(".acct-row").first().innerText(), /Mastercard/);
+      } else {
+        assert.equal(await page.locator(".layer:not(.closing)").count(), 0, "every sheet closes");
+        assert.equal(await page.locator("#tabbar .on").getAttribute("data-id"), "arch");
+        assert.equal(await page.locator('[data-act="expview"].on').getAttribute("data-id"), "inbox");
+        assert.ok(await page.locator('.swipe-body[data-act="sort"]').count() > 0, "its charges are waiting");
+      }
+      assert.deepEqual(app.errors, []);
+    } finally { await app.close(); }
   }
 });
 

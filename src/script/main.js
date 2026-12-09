@@ -4,23 +4,24 @@
 // src/ (npm run build), starting here (the Scriptable side) and at
 // src/page/main.js (the app inside the web view).
 //
-// Settings (gear on the title line of every tab)
+// Settings (gear on the title line of every tab; a red dot: a bank needs
+// you to sign in again)
+//   • Accounts (a tab before 2.15; syncs when opened, if it's been a while):
+//     – Accounts: what's left after cards (cash minus what you owe), then
+//       each bank account and card with its balance. Tap one to rename it,
+//       hide it, leave it out of the totals or stop importing its charges.
+//       Balances update a few times a day.
+//     – Banks: each bank with its accounts. Tap a bank to add accounts,
+//       reconnect, or disconnect.
+//   • Merchants: charges from these skip the Inbox and go straight into
+//     their envelope (or the Trash). Search, tap to change, swipe left to
+//     delete, or add one before its first charge arrives.
 //   • Envelopes and widgets show: Money Left (bars full on the 1st,
-//     shrinking) or Money Spent (bars and amounts).
+//     shrinking) or Money Spent (bars and amounts). Show Cents.
 //   • Credit cards turn orange at: a share of the limit (or Off).
 //   • Plaid Keys: your Production client ID + secret.
-//   • Remembered Merchants: charges from these skip the Inbox and go straight
-//     into their envelope (or the Trash). Search, tap to change, swipe left
-//     to delete, or add one before its first charge arrives.
 //   • Request With: a username for Venmo, Cash App or PayPal, one in use.
 //   • The version is at the bottom.
-//
-// Accounts tab (a red dot: a bank needs you to sign in again)
-//   • Accounts: what's left after cards (cash minus what you owe), then each
-//     bank account and card with its balance. Tap one to leave it out of the
-//     totals. Balances update a few times a day.
-//   • Banks: each bank with its accounts. Tap one to turn off importing
-//     (it stays connected, balances still update), reconnect, or disconnect.
 //
 // Envelopes tab
 //   • Tap New Envelope under the list to add one.

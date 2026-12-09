@@ -95,8 +95,8 @@ export function barFrac(spent, budget, spentMode) {
 export const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
   "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
 // A connected bank that needs signing in again (importing or not: banks with
-// importing off still bring their balances). The Accounts tab's dot and the
-// widget's alert.
+// importing off still bring their balances). The red dot on the Settings
+// gear (and Settings → Accounts → Banks) and the widget's alert.
 /** @param {Data} d */
 export const signInNeeded = d => ((d.bank && d.bank.items) || []).some(it => !!it.error && needsLogin(it.error.error_code));
 
