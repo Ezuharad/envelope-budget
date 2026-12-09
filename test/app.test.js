@@ -1023,7 +1023,7 @@ test("software update: a newer build is offered, and installing replaces the scr
   assert.match(await sheet().locator(".as-msg").innerText(), /Gudget 9\.9\.9 is installed/);
   assert.equal(ctx.files[SCRIPT_FILE], release("9.9.9", 99999, "new code").code);
   assert.equal(ctx.files["/docs/EnvelopeBudget/script-backup.js"], "// the script as installed");
-  assert.ok(ctx.requested.includes("https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js.sig"));
+  assert.ok(ctx.requested.includes("https://github.com/Ezuharad/envelope-budget/releases/download/v9.9.9/Envelope.Budget.js.sig"), "the signature from that release, not whatever is latest by then");
 }, { release: signed(release("9.9.9", 99999, "new code").code) }));
 
 // A newer build that isn't signed with Gudget's keys is never offered or installed.

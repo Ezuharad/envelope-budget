@@ -1,5 +1,5 @@
 // icon-color: green; icon-glyph: envelope;
-// Gudget 2.16.0 · build 27 · 9c5b835
+// Gudget 2.16.1 · build 28 · 13bfacd
 // Includes noble-curves, noble-hashes and noble-post-quantum: MIT License, (c) Paul Miller (paulmillr.com)
 
 var define_RELEASE_KEYS_default = { ed25519: "yENWVE9YvjvTZBSbynW5oKaQGteT47X6T2VhCM7Fum4=", slhdsa: "UU6wqJr6UfLTehemgkBIL8JycBSdi2cDVtiPZw74rMA=" };
@@ -340,8 +340,8 @@ body:not(.edit) .acct-row:active{background:var(--fill)}
 `;
 
 var CURRENCY = "$";
-var VERSION = "2.16.0";
-var BUILD = "27 · 9c5b835";
+var VERSION = "2.16.1";
+var BUILD = "28 · 13bfacd";
 
 function buildHTML(d) {
   const boot = JSON.stringify({ data: d, cur: CURRENCY, ver: VERSION, build: BUILD }).replace(/</g, "\\u003c");
@@ -612,6 +612,10 @@ async function loadData(backup = true) {
   }
   return { version: 1, envelopes: [], expenses: [], budgets: {} };
 }
+
+var RELEASES = "https://github.com/Ezuharad/envelope-budget/releases";
+var APP_URL = `${RELEASES}/latest/download/Envelope.Budget.js`;
+var sigUrl = (version) => `${RELEASES}/download/v${version}/Envelope.Budget.js.sig`;
 
 var fromNumH = (n) => n / 2 ** 32 | 0;
 var fromNumL = (n) => n >>> 0;
@@ -3827,8 +3831,6 @@ function verifyRelease(bytes, sigText, keys) {
   }
 }
 
-var UPDATE_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
-var SIG_URL = UPDATE_URL + ".sig";
 var KEYS = define_RELEASE_KEYS_default;
 var fail = (msg, code = "UPDATE") => ({ error_code: code, error_message: msg });
 var fetched = null;
@@ -3848,14 +3850,14 @@ var UPDATE = {
   async handle(op, args2) {
     if (op === "check") {
       fetched = null;
-      const { data, status } = await download(UPDATE_URL);
+      const { data, status } = await download(APP_URL);
       if (status !== 200) throw fail(status === 404 ? "No release found." : `GitHub answered ${status}.`);
       const s = readStamp(data.toRawString());
       if (!s) throw fail("The download isn't a Gudget script.");
       const mine = Number(BUILD.split(" ")[0]);
       const newer = !(s.build <= mine);
       if (newer) {
-        const sig = await download(SIG_URL);
+        const sig = await download(sigUrl(s.version));
         if (sig.status !== 200 && sig.status !== 404) throw fail(`GitHub answered ${sig.status}.`);
         const bytes = fromBase64(data.toBase64String());
         if (sig.status === 404 || !verifyRelease(bytes, sig.data.toRawString(), KEYS))

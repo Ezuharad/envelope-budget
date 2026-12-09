@@ -10,6 +10,8 @@ const { signed, textData } = require("./harness");
 const { newReleaseKeys } = require("../src/shared/verify.js");
 
 const APP_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
+// The signature comes from the release with the downloaded file's version (9.9.9 here).
+const SIG_URL = "https://github.com/Ezuharad/envelope-budget/releases/download/v9.9.9/Envelope.Budget.js.sig";
 const PATH = "/docs/Envelope Budget.js", BACKUP = "/docs/EnvelopeBudget/script-backup.js";
 const CODE = "// icon-color: green; icon-glyph: envelope;\n// Gudget 9.9.9 · build 99 · abcdef1\n// Includes noble-…\nnewApp()";
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -58,7 +60,7 @@ async function runInstaller({ web = {}, files = {}, answers = [] } = {}) {
   await new AsyncFunction(...Object.keys(env), code)(...Object.values(env));
   return { alerts, files, requested };
 }
-const release = (rel) => ({ [APP_URL]: { text: rel.code }, ...(rel.sig ? { [APP_URL + ".sig"]: { text: rel.sig } } : { [APP_URL + ".sig"]: { status: 404, text: "Not Found" } }) });
+const release = (rel) => ({ [APP_URL]: { text: rel.code }, ...(rel.sig ? { [SIG_URL]: { text: rel.sig } } : { [SIG_URL]: { status: 404, text: "Not Found" } }) });
 
 test("installer: installs a signed release when there's no copy yet", async () => {
   const r = await runInstaller({ web: release(signed(CODE)) });
@@ -66,7 +68,7 @@ test("installer: installs a signed release when there's no copy yet", async () =
   assert.ok(!(BACKUP in r.files));
   assert.equal(r.alerts.length, 1);
   assert.equal(r.alerts[0].title, "Gudget 9.9.9 is installed");
-  assert.deepEqual(r.requested, [APP_URL, APP_URL + ".sig"]);
+  assert.deepEqual(r.requested, [APP_URL, SIG_URL]);
 });
 
 test("installer: never installs a release that isn't signed with Gudget's keys", async () => {

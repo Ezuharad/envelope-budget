@@ -11,10 +11,9 @@
 // installing, the current script is copied to EnvelopeBudget/script-backup.js.
 import { BUILD } from "./config.js";
 import { DIR, fm } from "./storage.js";
+import { APP_URL, sigUrl } from "../shared/release.js";
 import { fromBase64, readStamp, verifyRelease } from "../shared/verify.js";
 
-export const UPDATE_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
-export const SIG_URL = UPDATE_URL + ".sig";
 const KEYS = __RELEASE_KEYS__;
 
 const fail = (msg, code = "UPDATE") => ({ error_code: code, error_message: msg });
@@ -36,15 +35,16 @@ export const UPDATE = {
   async handle(op, args) {
     if (op === "check") {
       fetched = null;
-      const { data, status } = await download(UPDATE_URL);
+      const { data, status } = await download(APP_URL);
       if (status !== 200) throw fail(status === 404 ? "No release found." : `GitHub answered ${status}.`);
       const s = readStamp(data.toRawString());
       if (!s) throw fail("The download isn't a Gudget script.");
       const mine = Number(BUILD.split(" ")[0]);   // NaN for a build made outside git: anything counts as newer
       const newer = !(s.build <= mine);
       if (newer) {
-        // Only a newer build could be installed, so only it needs checking.
-        const sig = await download(SIG_URL);
+        // Only a newer build could be installed, so only it needs checking:
+        // with the signature from its own release (see shared/release.js).
+        const sig = await download(sigUrl(s.version));
         if (sig.status !== 200 && sig.status !== 404) throw fail(`GitHub answered ${sig.status}.`);
         const bytes = fromBase64(data.toBase64String());
         if (sig.status === 404 || !verifyRelease(bytes, sig.data.toRawString(), KEYS))

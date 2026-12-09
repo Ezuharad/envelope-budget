@@ -8,10 +8,9 @@
 //
 // An existing "Envelope Budget" is only replaced after asking, and is first
 // copied to EnvelopeBudget/script-backup.js (as Software Update does).
+import { APP_URL, sigUrl } from "../shared/release.js";
 import { fromBase64, readStamp, verifyRelease } from "../shared/verify.js";
 
-const APP_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
-const SIG_URL = APP_URL + ".sig";
 const NAME = "Envelope Budget";
 const KEYS = __RELEASE_KEYS__;
 
@@ -38,11 +37,13 @@ async function install() {
   let app, sig;
   try { app = await get(APP_URL); } catch (e) { return offline(); }
   if (app.status !== 200) return say("Couldn't download Envelope Budget", app.status === 404 ? "There's no release on GitHub." : `GitHub answered ${app.status}.`);
-  try { sig = await get(SIG_URL); } catch (e) { return offline(); }
-
+  const notSigned = () => say("Not installed", "The download isn't signed with Gudget's key, so it wasn't installed.");
   const stamp = readStamp(app.data.toRawString());
-  const valid = !!stamp && sig.status === 200 && verifyRelease(fromBase64(app.data.toBase64String()), sig.data.toRawString(), KEYS);
-  if (!valid) return say("Not installed", "The download isn't signed with Gudget's key, so it wasn't installed.");
+  if (!stamp) return notSigned();
+  // The signature from the release with that version (see shared/release.js).
+  try { sig = await get(sigUrl(stamp.version)); } catch (e) { return offline(); }
+  const valid = sig.status === 200 && verifyRelease(fromBase64(app.data.toBase64String()), sig.data.toRawString(), KEYS);
+  if (!valid) return notSigned();
 
   let fm;
   try { fm = FileManager.iCloud(); fm.documentsDirectory(); }
