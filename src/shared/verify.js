@@ -14,13 +14,26 @@
 // and cover the file's exact bytes. The public keys (base64) are
 // release-key.pub.json, put into the app by the build (__RELEASE_KEYS__).
 //
-// Used by the Scriptable side (Software Update), the installer, and
+// Also reads a release's stamp line (readStamp). Used by the Scriptable side
+// (Software Update), the installer (src/installer/), and
 // scripts/sign.js (signing and the release workflow's check), so all of them
 // check the same way. No DOM, no Scriptable APIs.
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 
 /** @typedef {{ ed25519: string, slhdsa: string }} ReleaseKeys  public keys, base64 */
+
+// Every built copy of the app has its stamp on the second line,
+//   // Gudget 2.1.0 · build 7 · ae1ee46
+// (scripts/build.js). Never change this format without keeping old
+// versions able to read it.
+const STAMP = /^\/\/ Gudget (\d+\.\d+\.\d+) · build (\d+) · ([0-9a-f]{7})$/m;
+
+/** The stamp at the top of a built Gudget script, or null if it isn't one. @param {string} code */
+export function readStamp(code) {
+  const m = String(code || "").slice(0, 300).match(STAMP);
+  return m && { version: m[1], build: Number(m[2]), hash: m[3] };
+}
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const B64_INDEX = (() => { const t = new Int16Array(128).fill(-1); for (let i = 0; i < 64; i++) t[B64.charCodeAt(i)] = i; return t; })();

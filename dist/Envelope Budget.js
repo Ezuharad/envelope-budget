@@ -1,5 +1,5 @@
 // icon-color: green; icon-glyph: envelope;
-// Gudget 2.13.0 · build 23 · 39434a3
+// Gudget 2.13.0 · build 24 · 7435817
 // Includes noble-curves, noble-hashes and noble-post-quantum: MIT License, (c) Paul Miller (paulmillr.com)
 
 var define_RELEASE_KEYS_default = { ed25519: "yENWVE9YvjvTZBSbynW5oKaQGteT47X6T2VhCM7Fum4=", slhdsa: "UU6wqJr6UfLTehemgkBIL8JycBSdi2cDVtiPZw74rMA=" };
@@ -324,7 +324,7 @@ body:not(.edit) .acct-row:active{background:var(--fill)}
 
 var CURRENCY = "$";
 var VERSION = "2.13.0";
-var BUILD = "23 · 39434a3";
+var BUILD = "24 · 7435817";
 
 function buildHTML(d) {
   const boot = JSON.stringify({ data: d, cur: CURRENCY, ver: VERSION, build: BUILD }).replace(/</g, "\\u003c");
@@ -3771,6 +3771,11 @@ var SHA256_SIMPLE = (() => ({
 }))();
 var slh_dsa_sha2_128s = (() => gen(PARAMS["128s"], SHA256_SIMPLE))();
 
+var STAMP = /^\/\/ Gudget (\d+\.\d+\.\d+) · build (\d+) · ([0-9a-f]{7})$/m;
+function readStamp(code) {
+  const m = String(code || "").slice(0, 300).match(STAMP);
+  return m && { version: m[1], build: Number(m[2]), hash: m[3] };
+}
 var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 var B64_INDEX = (() => {
   const t = new Int16Array(128).fill(-1);
@@ -3807,12 +3812,7 @@ function verifyRelease(bytes, sigText, keys) {
 
 var UPDATE_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
 var SIG_URL = UPDATE_URL + ".sig";
-var STAMP = /^\/\/ Gudget (\d+\.\d+\.\d+) · build (\d+) · ([0-9a-f]{7})$/m;
 var KEYS = define_RELEASE_KEYS_default;
-function readStamp(code) {
-  const m = String(code || "").slice(0, 300).match(STAMP);
-  return m && { version: m[1], build: Number(m[2]), hash: m[3] };
-}
 var fail = (msg, code = "UPDATE") => ({ error_code: code, error_message: msg });
 var fetched = null;
 async function download(url) {

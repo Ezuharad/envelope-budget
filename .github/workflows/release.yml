@@ -4,6 +4,8 @@
 # here) as Envelope.Budget.js.sig. Software Update in the app downloads both:
 #   https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js
 # and only installs a file whose signatures match release-key.pub.json.
+# The installer (dist/Install Envelope Budget.js) is attached as
+# Install.Envelope.Budget.js, for setting up a phone.
 name: Release
 
 on:
@@ -49,14 +51,15 @@ jobs:
         run: |
           cp "dist/Envelope Budget.js" Envelope.Budget.js
           cp "dist/Envelope Budget.js.sig" Envelope.Budget.js.sig
+          cp "dist/Install Envelope Budget.js" Install.Envelope.Budget.js
           stamp=$(sed -n 2p Envelope.Budget.js | sed 's|^// ||')
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" Envelope.Budget.js Envelope.Budget.js.sig --clobber
+            gh release upload "$GITHUB_REF_NAME" Envelope.Budget.js Envelope.Budget.js.sig Install.Envelope.Budget.js --clobber
           else
             notes="**${stamp}**
 
           **Already have Gudget 2.2.0 or later:** Settings → Software Update.
 
-          **Otherwise:** download \`Envelope.Budget.js\` below, open it, copy everything, and paste it over the script in Scriptable."
-            gh release create "$GITHUB_REF_NAME" Envelope.Budget.js Envelope.Budget.js.sig --title "Gudget ${GITHUB_REF_NAME#v}" --notes "$notes" --latest
+          **New phone:** download \`Install.Envelope.Budget.js\` below into iCloud Drive → Scriptable, then run it in Scriptable. It checks the release is signed before installing it."
+            gh release create "$GITHUB_REF_NAME" Envelope.Budget.js Envelope.Budget.js.sig Install.Envelope.Budget.js --title "Gudget ${GITHUB_REF_NAME#v}" --notes "$notes" --latest
           fi

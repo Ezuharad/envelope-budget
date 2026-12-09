@@ -11,18 +11,11 @@
 // installing, the current script is copied to EnvelopeBudget/script-backup.js.
 import { BUILD } from "./config.js";
 import { DIR, fm } from "./storage.js";
-import { fromBase64, verifyRelease } from "../shared/verify.js";
+import { fromBase64, readStamp, verifyRelease } from "../shared/verify.js";
 
 export const UPDATE_URL = "https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js";
 export const SIG_URL = UPDATE_URL + ".sig";
-const STAMP = /^\/\/ Gudget (\d+\.\d+\.\d+) · build (\d+) · ([0-9a-f]{7})$/m;
 const KEYS = __RELEASE_KEYS__;
-
-/** The stamp at the top of a built script, or null if it isn't one. @param {string} code */
-export function readStamp(code) {
-  const m = String(code || "").slice(0, 300).match(STAMP);
-  return m && { version: m[1], build: Number(m[2]), hash: m[3] };
-}
 
 const fail = (msg, code = "UPDATE") => ({ error_code: code, error_message: msg });
 /** The checked download: @type {null | { data: Data, version: string, build: number, hash: string }} */

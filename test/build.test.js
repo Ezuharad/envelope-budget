@@ -6,13 +6,13 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const esbuild = require("esbuild");
-const { bundle, SRC_DIR } = require("../scripts/build");
+const { bundle, installer, SRC_DIR } = require("../scripts/build");
 
-const b = bundle();
+const b = bundle(), inst = installer();
 const rel = f => f.replace(/^src\//, "");
 
 test("build: every file in src/ is used", () => {
-  const used = new Set([...b.inputs, ...b.page.inputs].map(rel));
+  const used = new Set([...b.inputs, ...b.page.inputs, ...inst.inputs].map(rel));
   const all = [];
   const walk = d => fs.readdirSync(path.join(SRC_DIR, d), { withFileTypes: true }).forEach(e =>
     e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
@@ -24,6 +24,7 @@ test("build: the page and the Scriptable side only share src/shared/", () => {
   const page = b.page.inputs.map(rel), script = b.inputs.map(rel);
   assert.deepEqual(page.filter(f => f.startsWith("script/")), [], "the page can't use Scriptable code");
   assert.deepEqual(script.filter(f => f.startsWith("page/") && f !== "page/styles.css"), [], "the Scriptable side can't use page code");
+  assert.deepEqual(inst.inputs.map(rel).filter(f => /^(page|script)\//.test(f)), [], "the installer only shares src/shared/ with the app");
 });
 
 test("build: one script, starting with Scriptable's icon line and the stamp, with the page inside", () => {

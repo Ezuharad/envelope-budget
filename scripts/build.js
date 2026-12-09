@@ -1,4 +1,5 @@
-// Writes dist/Envelope Budget.js: the one file to paste into Scriptable.
+// Writes dist/Envelope Budget.js: the one file to paste into Scriptable, and
+// dist/Install Envelope Budget.js, the installer (installer() below).
 //
 //   npm run build        (npm test runs it first)
 //
@@ -41,6 +42,8 @@ const SRC_DIR = path.join(ROOT, "src");
 const PAGE_ENTRY = path.join(SRC_DIR, "page", "main.js");
 const SCRIPT_ENTRY = path.join(SRC_DIR, "script", "main.js");
 const OUT = path.join(ROOT, "dist", "Envelope Budget.js");
+const INSTALLER_ENTRY = path.join(SRC_DIR, "installer", "main.js");
+const INSTALLER_OUT = path.join(ROOT, "dist", "Install Envelope Budget.js");
 const ICON_LINE = "// icon-color: green; icon-glyph: envelope;";
 const LICENSE_LINE = "// Includes noble-curves, noble-hashes and noble-post-quantum: MIT License, (c) Paul Miller (paulmillr.com)";
 const RELEASE_KEYS = path.join(ROOT, "release-key.pub.json");
@@ -118,13 +121,34 @@ function build() {
   return bundle({ comments: false, testKeys: false }).code;
 }
 
+// The installer (src/installer/main.js): { code, inputs }. Minified, since
+// nobody needs to read the signature libraries and it's smaller to paste.
+// Like the app, it accepts the test keys unless { testKeys: false } (dist/).
+function installer({ testKeys = true } = {}) {
+  const r = run({
+    entryPoints: [INSTALLER_ENTRY], format: "esm", outfile: "installer.js", minify: true,
+    define: { __RELEASE_KEYS__: JSON.stringify(releaseKeys(testKeys)) },
+    banner: { js: [
+      "// icon-color: green; icon-glyph: download;",
+      "// Installs Envelope Budget (Gudget): downloads the newest release from GitHub, checks it's signed with Gudget's keys, and saves it as the script \"Envelope Budget\". Run it once; after that, use Software Update in the app's Settings.",
+      LICENSE_LINE,
+    ].join("\n") },
+  });
+  return { code: r.code, inputs: r.inputs };
+}
+
 if (require.main === module) {
   let out;
   try { out = build(); }
   catch (e) { console.error(e.message); process.exit(1); }
+  let inst;
+  try { inst = installer({ testKeys: false }).code; }
+  catch (e) { console.error(e.message); process.exit(1); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, out);
+  fs.writeFileSync(INSTALLER_OUT, inst);
   console.log(`dist/Envelope Budget.js: ${(out.length / 1024).toFixed(0)} KB, build ${buildStamp()}`);
+  console.log(`dist/Install Envelope Budget.js: ${(inst.length / 1024).toFixed(0)} KB`);
 }
 
-module.exports = { bundle, build, buildStamp, releaseKeys, SRC_DIR, PAGE_ENTRY, SCRIPT_ENTRY, OUT, TEST_KEYS };
+module.exports = { bundle, build, buildStamp, installer, releaseKeys, SRC_DIR, PAGE_ENTRY, SCRIPT_ENTRY, OUT, INSTALLER_OUT, TEST_KEYS };

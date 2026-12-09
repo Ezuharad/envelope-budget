@@ -11,9 +11,11 @@ An envelope budgeting app for [Scriptable](https://scriptable.app) on iPhone, wi
 
 ## Install on the phone
 
-1. Download [the latest release](https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js) and copy its contents (it's `dist/Envelope Budget.js`: the whole app in one file, built from `src/`).
-2. In Scriptable, create a new script, paste, and name it **Envelope Budget**.
-3. Tap ▶ to run it.
+1. On the iPhone, download [the installer](https://github.com/Ezuharad/envelope-budget/releases/latest/download/Install.Envelope.Budget.js) (from Gudget 2.14.0's release on) and save it in **iCloud Drive → Scriptable** (or copy its text into a new script in Scriptable).
+2. Run it in Scriptable. It downloads the newest release, checks it's signed with the owner's keys, and saves it as the script **Envelope Budget** (if there's one already, it asks first and keeps the old copy as `EnvelopeBudget/script-backup.js`). Then the installer can be deleted.
+3. Open **Envelope Budget**.
+
+The app itself is `dist/Envelope Budget.js` (the whole app in one file, built from `src/`); the installer is `dist/Install Envelope Budget.js`, built from `src/installer/`.
 
 **Updating:** Settings → About → Software Update checks GitHub's latest release, and installs it over the script when you tap it (the old copy is kept as `EnvelopeBudget/script-backup.js`). From 2.13.0 on, an update is only installed if it's signed with the owner's keys (see Releasing); otherwise Software Update says "Not signed". Close the app and open it again to use the new version. Versions before 2.2.0 don't have this: paste the new file over the script once.
 
@@ -76,11 +78,13 @@ scripts/build.js         bundles src/ with esbuild into dist/Envelope Budget.js
 scripts/sign.js          release signing: npm run keygen, npm run sign
 release-key.pub.json     the public keys releases are checked against
 scripts/strip-comments.js   takes comments out of dist/
-dist/Envelope Budget.js  the one file Scriptable needs
+dist/Envelope Budget.js  the one file Scriptable needs (and its .sig)
+dist/Install Envelope Budget.js   the installer
+src/installer/           the installer's source
 test/harness.js          Scriptable stand-ins + Playwright helpers
 test/fixtures.js         sample data and the fixed date
 test/fakePlaid.js        fake Plaid API
-test/*.test.js           app, Plaid, widget, build and mock tests
+test/*.test.js           app, Plaid, widget, build, signing, installer and mock tests
 scripts/screenshots.js   screenshots of every screen, light and dark
 mock/                    Envelope Budget's plugin for ../scriptable-mock (plugin.js, fake-plaid.js, …)
 ```

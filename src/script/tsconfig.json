@@ -5,5 +5,5 @@
     "lib": ["es2022"], "types": ["scriptable-ios"],
     "strict": false
   },
-  "include": ["./**/*.js", "../shared/**/*", "./*.d.ts"]
+  "include": ["./**/*.js", "../shared/**/*", "../installer/**/*", "./*.d.ts"]
 }
