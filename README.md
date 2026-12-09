@@ -15,7 +15,7 @@ An envelope budgeting app for [Scriptable](https://scriptable.app) on iPhone, wi
 2. In Scriptable, create a new script, paste, and name it **Envelope Budget**.
 3. Tap ▶ to run it.
 
-**Updating:** Settings → About → Software Update checks GitHub's latest release, and installs it over the script when you tap it (the old copy is kept as `EnvelopeBudget/script-backup.js`). Close the app and open it again to use the new version. Versions before 2.2.0 don't have this: paste the new file over the script once.
+**Updating:** Settings → About → Software Update checks GitHub's latest release, and installs it over the script when you tap it (the old copy is kept as `EnvelopeBudget/script-backup.js`). From 2.13.0 on, an update is only installed if it's signed with the owner's keys (see Releasing); otherwise Software Update says "Not signed". Close the app and open it again to use the new version. Versions before 2.2.0 don't have this: paste the new file over the script once.
 
 Data lives in `iCloud Drive/Scriptable/EnvelopeBudget/data.json` (a backup copy is written on each launch). Plaid keys and bank tokens are stored in the iOS Keychain, never in that file.
 
@@ -37,7 +37,9 @@ Settings → About shows the Gudget version (`src/script/config.js`, changed by 
 
 ### Releasing
 
-The repo lives on a private Forgejo server and is mirrored to [GitHub](https://github.com/Ezuharad/envelope-budget). To release: bump `VERSION`, `npm test`, commit (with the built `dist/`), and tag `vX.Y.Z`. When the tag reaches GitHub, `.github/workflows/release.yml` checks the file is built from that commit and matches the tag, and makes the GitHub release that Software Update downloads.
+The repo lives on a private Forgejo server and is mirrored to [GitHub](https://github.com/Ezuharad/envelope-budget). To release: bump `VERSION`, `npm test`, `npm run sign`, commit (with the built `dist/` and its `.sig`), and tag `vX.Y.Z`. When the tag reaches GitHub, `.github/workflows/release.yml` checks the file is built from that commit, matches the tag and is signed, and makes the GitHub release that Software Update downloads.
+
+**Signing:** every release is signed twice, with Ed25519 and with SLH-DSA (a hash-based signature that stays safe against quantum computers), and the app installs an update only if both signatures check out against the public keys in `release-key.pub.json`. The private keys are made once with `npm run keygen` and stay on the owner's computer (`~/.config/gudget/release-keys.json`, or the path in `GUDGET_SIGNING_KEY`); keep a backup. `npm run sign -- --check` checks a signature. The tests and the mock use separate, public test keys (`test/keys/`) that the released app doesn't accept.
 
 If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm test`.
 
@@ -48,7 +50,7 @@ If you'd rather use an installed Chrome: `CHROME_PATH="/Applications/Google Chro
 - **Phone:** the app at iPhone 13 mini size, with its safe areas and Scriptable's Close button. Mouse drags act as touches (swipe rows, hold to jiggle, pull down to sync, scrub the chart). Switch light/dark, or pretend it's another day.
 - **Widgets:** small, medium, large and the three Lock Screen widgets, drawn from the script's widget code and updated after every save. Type an envelope name as the Parameter.
 - **Fake Plaid:** keys can be anything. Sample data comes with a connected Chase card: earlier charges already sorted, Trader Joe's and Shell remembered, and a few new charges waiting in the Inbox. **Add a connected bank** adds another with a month of charges. To try the sign-in itself, connect from the app's Inbox: a fake Plaid sign-in page opens on the phone. Each bank in the panel can get new charges, refunds and card payments, post pending charges, edit or remove transactions, and fail with sign-in or bank errors. Pull down in the Inbox to sync.
-- **Data:** kept in the browser. Load sample data (with the bank), start empty, download data.json, or open a data.json from the phone. The Keychain panel shows the Plaid keys and bank tokens the app stores. **No internet** makes every request fail.
+- **Data:** kept in the browser. Load sample data (with the bank), start empty, download data.json, or open a data.json from the phone. The Keychain panel shows the Plaid keys and bank tokens the app stores. **No internet** makes every request fail. Software Update finds a pretend newer release, signed with the test keys; **Unsigned updates** leaves its signature out, to see an update being blocked.
 
 Saving any file in `src/` restarts the app in the page and keeps your data. Errors name the file and line in `src/`. Nothing in the mock contacts the internet.
 
@@ -68,8 +70,11 @@ src/page/                the app inside the web view: main.js loads the rest
   styles.css             its styles
 src/shared/              used by both sides
   rules.js               money, colours, budgets: rules the app and widget share
+  verify.js              checks a release's signatures (Software Update)
   types.d.ts             the shape of data.json (for the type checker)
 scripts/build.js         bundles src/ with esbuild into dist/Envelope Budget.js
+scripts/sign.js          release signing: npm run keygen, npm run sign
+release-key.pub.json     the public keys releases are checked against
 scripts/strip-comments.js   takes comments out of dist/
 dist/Envelope Budget.js  the one file Scriptable needs
 test/harness.js          Scriptable stand-ins + Playwright helpers

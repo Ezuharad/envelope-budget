@@ -12,7 +12,8 @@ const { chromium } = require("playwright");
 const { FIXED_NOW } = require("./fixtures");
 const { createFakePlaid } = require("./fakePlaid");
 
-const { bundle, SCRIPT_ENTRY } = require("../scripts/build");
+const { bundle, SCRIPT_ENTRY, TEST_KEYS } = require("../scripts/build");
+const { signRelease } = require("../src/shared/verify.js");
 
 // The app as the tests run it: bundled fresh from src/ (with comments), or a
 // built copy such as dist/Envelope Budget.js.
@@ -32,8 +33,9 @@ function launchBrowser() {
 }
 
 // Install Scriptable stand-ins as globals. Returns the shared state they use.
-// `release` is what Software Update downloads from GitHub: { status, code },
-// or null for no internet.
+// `release` is what Software Update downloads from GitHub: { status, code,
+// sig }, or null for no internet. `sig` is the .sig file's text (see
+// signed()); without one the .sig download is a 404.
 const SCRIPT_FILE = "/docs/Envelope Budget.js";
 function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid = createFakePlaid(), keychain = {}, release = null, deadAtStart = false }) {
   const ctx = {
@@ -62,6 +64,7 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
         downloadFileFromiCloud: async () => {},
         readString: p => p in ctx.files ? ctx.files[p] : raw,
         writeString(p, s) { if (p.endsWith("/data.json")) ctx.saved = JSON.parse(s); else ctx.files[p] = s; },
+        write(p, data) { ctx.files[p] = data.toRawString(); },
       };
     },
     local() { return this.iCloud(); },
@@ -75,11 +78,18 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
   globalThis.Request = class {
     constructor(url) { this.url = url; }
     async loadJSON() { return plaid.handle(this.url, JSON.parse(this.body)); }
-    async loadString() {
+    async loadString() { return (await this.load()).toRawString(); }
+    async load() {
       if (!this.url.startsWith("https://github.com/")) throw new Error("unexpected request " + this.url);
       if (!ctx.release) throw new Error("The Internet connection appears to be offline.");
+      ctx.requested = (ctx.requested || []).concat(this.url);
+      if (this.url.endsWith(".sig")) {
+        const has = typeof ctx.release.sig === "string";
+        this.response = { statusCode: has ? 200 : 404 };
+        return textData(has ? ctx.release.sig : "Not Found");
+      }
       this.response = { statusCode: ctx.release.status || 200 };
-      return ctx.release.code;
+      return textData(ctx.release.code);
     }
   };
   globalThis.Safari = { openInApp: async () => { ctx.safariOpened++; } };
@@ -115,6 +125,22 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
     }
   };
   return ctx;
+}
+
+// Scriptable's Data, for text: what Request.load() gives and FileManager.write() takes.
+function textData(text) {
+  const buf = Buffer.from(text, "utf8");
+  return { toRawString: () => text, toBase64String: () => buf.toString("base64"), getBytes: () => [...buf] };
+}
+
+// A release signed with the test keys (test/keys/), which the bundled app
+// accepts: { code, sig }. Signing takes a moment (SLH-DSA), so it's cached.
+const TEST_SECRET = JSON.parse(fs.readFileSync(TEST_KEYS, "utf8")).secret;
+const sigCache = new Map();
+function signed(code, secret = TEST_SECRET) {
+  const k = code + "\0" + secret.ed25519 + secret.slhdsa;
+  if (!sigCache.has(k)) sigCache.set(k, signRelease(new Uint8Array(Buffer.from(code, "utf8")), secret));
+  return { code, sig: sigCache.get(k) };
 }
 
 // Minimal ListWidget / WidgetStack / Color stand-ins that record the layout
@@ -231,4 +257,4 @@ function widgetToHTML(w, family, screenWidth = 375) {
   return node(w);
 }
 
-module.exports = { SCRIPT_FILE, SCRIPT_PATH, DIST_PATH, readScript, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep };
+module.exports = { SCRIPT_FILE, SCRIPT_PATH, DIST_PATH, readScript, SCREENS, launchBrowser, openApp, buildWidget, widgetToHTML, sleep, signed, textData };

@@ -3,7 +3,8 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { launchBrowser, openApp, sleep, SCRIPT_FILE } = require("./harness");
+const { launchBrowser, openApp, sleep, SCRIPT_FILE, signed } = require("./harness");
+const { newReleaseKeys } = require("../src/shared/verify.js");
 const { makeData, TODAY, M, Y } = require("./fixtures");
 
 let browser;
@@ -913,6 +914,7 @@ test("software update: up to date when GitHub has the same or an older build", (
   const val = await openAbout(page, sheet);
   assert.equal(await val.innerText(), "Up to date");
   assert.equal(ctx.files[SCRIPT_FILE], "// the script as installed");
+  assert.ok(!ctx.requested.some(u => u.endsWith(".sig")), "an older build's signature isn't needed");
 }, { release: release("1.0.0", 1) }));
 
 test("software update: no internet or no release shows it couldn't check", async () => {
@@ -932,7 +934,30 @@ test("software update: a newer build is offered, and installing replaces the scr
   assert.match(await sheet().locator(".as-msg").innerText(), /Gudget 9\.9\.9 is installed/);
   assert.equal(ctx.files[SCRIPT_FILE], release("9.9.9", 99999, "new code").code);
   assert.equal(ctx.files["/docs/EnvelopeBudget/script-backup.js"], "// the script as installed");
-}, { release: release("9.9.9", 99999, "new code") }));
+  assert.ok(ctx.requested.includes("https://github.com/Ezuharad/envelope-budget/releases/latest/download/Envelope.Budget.js.sig"));
+}, { release: signed(release("9.9.9", 99999, "new code").code) }));
+
+// A newer build that isn't signed with Gudget's keys is never offered or installed.
+const other = newReleaseKeys().secret, newCode = release("9.9.9", 99999, "new code").code;
+const notSigned = {
+  "no signature": { code: newCode },
+  "a changed file": { code: newCode + "evil()", sig: signed(newCode).sig },
+  "someone else's keys": signed(newCode, other),
+  "only one of the two signatures right": { code: newCode, sig: JSON.stringify({ ...JSON.parse(signed(newCode).sig), slhdsa: JSON.parse(signed(newCode, other).sig).slhdsa }) },
+  "a broken .sig": { code: newCode, sig: "<html>Not Found</html>" },
+};
+for (const [what, rel] of Object.entries(notSigned)) {
+  test(`software update: a newer build with ${what} is blocked, and the script isn't touched`, () => withApp(async ({ page, sheet, ctx }) => {
+    const val = await openAbout(page, sheet);
+    assert.equal(await val.innerText(), "Not signed");
+    assert.match(await val.getAttribute("class"), /danger/);
+    await sheet().locator("#update").click();
+    await sleep(450);
+    assert.match(await sheet().locator(".as-msg").innerText(), /Update blocked[\s\S]*isn't signed with Gudget's key/);
+    assert.equal(ctx.files[SCRIPT_FILE], "// the script as installed");
+    assert.ok(!("/docs/EnvelopeBudget/script-backup.js" in ctx.files));
+  }, { release: rel }));
+}
 
 // Track Pace (an envelope's edit sheet): off for things paid at once, like rent.
 const unpacedRent = () => { const d = makeData(); d.envelopes.find(e => e.id === "r").pace = false; return d; };

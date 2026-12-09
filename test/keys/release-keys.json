@@ -1,0 +1,11 @@
+{
+  "about": "TEST-ONLY signing keys, public on purpose: the tests and the mock sign pretend releases with them. The app in dist/ never accepts them (it is built with release-key.pub.json).",
+  "public": {
+    "ed25519": "43owT5Xe+QDDcup99izr6btTew5NCRNvPdOXg7upigM=",
+    "slhdsa": "iGXyGY1B6AvG/Hh/xRUm9mW2wHTNe2t3W79zTp5pfd8="
+  },
+  "secret": {
+    "ed25519": "MZnkfN+Ww+tl3FlPqDLy+pf6LFu2yzGHpqZzfmnXdAE=",
+    "slhdsa": "GOpip/Io1gt2SjupJHdvzDjPQPCYxNSa4FOeT89E0wKIZfIZjUHoC8b8eH/FFSb2ZbbAdM17a3dbv3NOnml93w=="
+  }
+}

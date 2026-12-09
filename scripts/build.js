@@ -21,6 +21,10 @@
 // hand only when something the owner can see or use changes. Both go on the
 // file's second line, "// Gudget 2.1.0 · build 57 · 3f9a2c1", which Software
 // Update (src/script/update.js) reads from a downloaded release.
+// The release-signing public keys (__RELEASE_KEYS__, see src/shared/verify.js)
+// are release-key.pub.json for dist/, and the test keys in test/keys/ for
+// bundle() (the tests and the mock sign their pretend releases with those).
+// The signature libraries' licence notice is the file's third line.
 // For dist/, comments are taken out of both parts (build()); the tests and
 // the mock use bundle() with comments and source maps, for pointing errors
 // at files in src/. test/dist.test.js checks both behave the same.
@@ -38,6 +42,17 @@ const PAGE_ENTRY = path.join(SRC_DIR, "page", "main.js");
 const SCRIPT_ENTRY = path.join(SRC_DIR, "script", "main.js");
 const OUT = path.join(ROOT, "dist", "Envelope Budget.js");
 const ICON_LINE = "// icon-color: green; icon-glyph: envelope;";
+const LICENSE_LINE = "// Includes noble-curves, noble-hashes and noble-post-quantum: MIT License, (c) Paul Miller (paulmillr.com)";
+const RELEASE_KEYS = path.join(ROOT, "release-key.pub.json");
+const TEST_KEYS = path.join(ROOT, "test", "keys", "release-keys.json");
+
+// The public keys Software Update accepts: { ed25519, slhdsa } (base64).
+function releaseKeys(test) {
+  if (test) return JSON.parse(fs.readFileSync(TEST_KEYS, "utf8")).public;
+  if (!fs.existsSync(RELEASE_KEYS)) throw new Error("release-key.pub.json is missing: run npm run keygen once (see scripts/sign.js).");
+  const k = JSON.parse(fs.readFileSync(RELEASE_KEYS, "utf8"));
+  return { ed25519: k.ed25519, slhdsa: k.slhdsa };
+}
 
 // Safari 15 / iOS 15 and later: newer syntax is rewritten or refused.
 const COMMON = { bundle: true, write: false, target: ["safari15"], charset: "utf8", legalComments: "none", logLevel: "silent", absWorkingDir: ROOT };
@@ -64,16 +79,17 @@ function buildNumber() {
 }
 // "57 · 3f9a2c1" (see the top of this file).
 function buildStamp() {
-  const code = compile({ comments: false, stamp: "" }).code;
+  const code = compile({ comments: false, stamp: "", keys: releaseKeys(false) }).code;
   return `${buildNumber()} · ${crypto.createHash("sha256").update(code).digest("hex").slice(0, 7)}`;
 }
 
 // { code, map, inputs, stamp, page: { code, map, inputs } }. `inputs` are
 // the files used (relative to the project); maps only with
 // { sourcemap: true }, and comments are left out with { comments: false }.
-function bundle({ sourcemap = false, comments = true } = {}) {
+// It accepts releases signed with the test keys, unless { testKeys: false }.
+function bundle({ sourcemap = false, comments = true, testKeys = true } = {}) {
   const stamp = buildStamp();
-  return { ...compile({ sourcemap, comments, stamp }), stamp };
+  return { ...compile({ sourcemap, comments, stamp, keys: releaseKeys(testKeys) }), stamp };
 }
 
 // The Gudget version, from src/script/config.js.
@@ -83,22 +99,23 @@ function gudgetVersion() {
   return m[1];
 }
 
-function compile({ sourcemap = false, comments = true, stamp }) {
+function compile({ sourcemap = false, comments = true, stamp, keys }) {
   const page = run({ entryPoints: [PAGE_ENTRY], format: "iife", outfile: "page.js" }, sourcemap);
   if (!comments) page.code = strip(page.code);
   // The page's code goes inside a <script> element.
   page.code = page.code.replace(/<\/(script)/gi, "<\\/$1");
   const script = run({
     entryPoints: [SCRIPT_ENTRY], format: "esm", outfile: "script.js", loader: { ".css": "text" },
-    define: { __PAGE_JS__: JSON.stringify(page.code), __BUILD__: JSON.stringify(stamp) }, banner: { js: `${ICON_LINE}\n// Gudget ${gudgetVersion()} · build ${stamp}` },
+    define: { __PAGE_JS__: JSON.stringify(page.code), __BUILD__: JSON.stringify(stamp), __RELEASE_KEYS__: JSON.stringify(keys) },
+    banner: { js: `${ICON_LINE}\n// Gudget ${gudgetVersion()} · build ${stamp}\n${LICENSE_LINE}` },
   }, sourcemap);
   if (!comments) script.code = strip(script.code);
   return { ...script, page };
 }
 
-// What goes in dist/.
+// What goes in dist/: accepts only releases signed with the owner's keys.
 function build() {
-  return bundle({ comments: false }).code;
+  return bundle({ comments: false, testKeys: false }).code;
 }
 
 if (require.main === module) {
@@ -110,4 +127,4 @@ if (require.main === module) {
   console.log(`dist/Envelope Budget.js: ${(out.length / 1024).toFixed(0)} KB, build ${buildStamp()}`);
 }
 
-module.exports = { bundle, build, buildStamp, SRC_DIR, PAGE_ENTRY, SCRIPT_ENTRY, OUT };
+module.exports = { bundle, build, buildStamp, releaseKeys, SRC_DIR, PAGE_ENTRY, SCRIPT_ENTRY, OUT, TEST_KEYS };

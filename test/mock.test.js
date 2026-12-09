@@ -85,3 +85,33 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     await page.close();
   }
 });
+
+test("mock: Software Update installs the pretend release only when it's signed", async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const open = async settings => {
+    await page.goto(url + "/sim/sim.css");
+    await page.evaluate(s => { localStorage.clear(); localStorage.setItem("sim.settings", JSON.stringify({ clock: "fixed", date: "2026-11-20", scheme: "light", ...s })); }, settings);
+    await page.goto(url);
+    const app = page.frameLocator(".app-frame");
+    await app.locator("#envList .env").first().waitFor();
+    await app.locator('[data-act="settings"]').first().click();
+    return app;
+  };
+  try {
+    let app = await open({ unsignedRelease: true });
+    await app.locator("#updval", { hasText: "Not signed" }).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator("#optUnsigned").isChecked(), true);
+
+    app = await open({});
+    await app.locator("#updval", { hasText: "available" }).waitFor({ timeout: 15000 });
+    await app.locator("#update").click();
+    await app.locator(".layer #yes").click();
+    await app.getByText(/is installed/).waitFor({ timeout: 10000 });
+    assert.match(await page.locator("#log").innerText(), /Wrote Envelope Budget\.js/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

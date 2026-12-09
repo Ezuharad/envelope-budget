@@ -314,6 +314,11 @@ export default {
   css: "/app/plugin.css",
   request,
   safari,
+  // Software Update's pretend release, signed with the test keys by mock/server.js.
+  signRelease: async code => {
+    const r = await fetch("/sign-release", { method: "POST", body: code });
+    return r.ok ? r.text() : null;
+  },
   init(s) {
     sim = s;
     plaid.onChange(() => renderBanks());

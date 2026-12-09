@@ -7,12 +7,14 @@ import { I } from "./icons.js";
 import { openSheet } from "./sheets.js";
 
 // What the last check found; checked once per app run, again on tap.
-/** @type {{ state: "idle" | "checking" | "current" | "available" | "installed" | "error", found?: any, msg?: string }} */
+// "unsigned": GitHub has a newer build, but it isn't signed with Gudget's
+// keys (script/update.js), so it's never offered.
+/** @type {{ state: "idle" | "checking" | "current" | "available" | "installed" | "error" | "unsigned", found?: any, msg?: string }} */
 const upd = { state: "idle" };
 
 const statusText = () => ({
   idle: "", checking: "Checking…", current: "Up to date", error: "Couldn't check",
-  available: upd.found ? `${upd.found.version} available` : "", installed: "Reopen to finish",
+  available: upd.found ? `${upd.found.version} available` : "", installed: "Reopen to finish", unsigned: "Not signed",
 })[upd.state];
 
 export const aboutHTML = () => `
@@ -28,18 +30,21 @@ export function mountAbout(sheet) {
     const v = $("#updval", sheet); if (!v) return;
     v.textContent = statusText();
     v.classList.toggle("accent", upd.state === "available");
+    v.classList.toggle("danger", upd.state === "unsigned");
   };
   async function check() {
     upd.state = "checking"; show();
     try {
       upd.found = await ask("update", "check");
       upd.state = upd.found.newer ? "available" : "current";
-    } catch (e) { upd.state = "error"; upd.msg = (e && e.error_message) || ""; }
+    } catch (e) { upd.state = e && e.error_code === "UNSIGNED" ? "unsigned" : "error"; upd.msg = (e && e.error_message) || ""; }
     show();
   }
   $("#update", sheet).onclick = () => {
     if (upd.state === "checking" || upd.state === "installed") return;
-    if (upd.state === "available") confirmUpdate(show); else check();
+    if (upd.state === "available") confirmUpdate(show);
+    else if (upd.state === "unsigned") notSignedSheet(upd.msg);
+    else check();
   };
   show();
   if (upd.state === "idle") check();
@@ -65,6 +70,12 @@ function confirmUpdate(show) {
 function installedSheet(version) {
   const { sheet, close } = openSheet(`
       <div class="as-group"><div class="as-msg"><b>Gudget ${esc(version)} is installed</b>Close Gudget and open it again to use it.</div></div>
+      <button class="as-btn cancel" id="ok">OK</button>`, "as");
+  $("#ok", sheet).onclick = close;
+}
+function notSignedSheet(msg) {
+  const { sheet, close } = openSheet(`
+      <div class="as-group"><div class="as-msg"><b>Update blocked</b>${esc(msg)}</div></div>
       <button class="as-btn cancel" id="ok">OK</button>`, "as");
   $("#ok", sheet).onclick = close;
 }

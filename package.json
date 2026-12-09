@@ -8,9 +8,14 @@
     "pretest": "npm run build && npm run typecheck",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "mock": "node mock/server.js",
-    "screenshots": "node scripts/screenshots.js"
+    "screenshots": "node scripts/screenshots.js",
+    "keygen": "node scripts/sign.js keygen",
+    "sign": "node scripts/sign.js"
   },
   "devDependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
     "@types/scriptable-ios": "^1.7.9",
     "esbuild": "^0.28.2",
     "playwright": "^1.49.0",

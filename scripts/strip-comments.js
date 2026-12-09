@@ -89,7 +89,7 @@ function findComments(src) {
 }
 
 function strip(src) {
-  const keep = /icon-color|icon-glyph|^\/\/ Gudget \d+\.\d+\.\d+ · build /;
+  const keep = /icon-color|icon-glyph|^\/\/ Gudget \d+\.\d+\.\d+ · build |^\/\/ Includes noble-/;
   let out = src;
   for (const [s, e] of findComments(src).reverse()) {
     if (keep.test(src.slice(s, e))) continue;
