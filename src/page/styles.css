@@ -319,3 +319,15 @@ body:not(.edit) .acct-row:active{background:var(--fill)}
 .acct-facts .conn{min-height:46px}.acct-facts .val{color:var(--sec);font-variant-numeric:tabular-nums}
 .amount.orange{color:var(--orange)}.amount.red{color:var(--red)}
 .hidden-acct .main{opacity:.5}
+
+/* Settings → Merchants → Subscriptions */
+.sub-row .main{flex:1;min-width:0}
+.sub-row .amt{font-weight:500}
+.sub-row.stopped .main,.sub-row.stopped .amt,.sub-row.stopped .m-logo{opacity:.5}
+.sub-charge{min-height:52px}.sub-charge .name{font-weight:400}.sub-charge .amt{font-weight:500}
+/* Add Subscription: a charge to pick */
+.pick-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 16px;min-height:58px;text-align:left;position:relative}
+.pick-row+.pick-row::before{content:"";position:absolute;left:16px;right:16px;top:0;height:.5px;background:var(--sep)}
+.pick-row .main{flex:1;min-width:0}.pick-row .name{font-weight:400}.pick-row .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-row .amt{font-weight:500}
+.pick-row:active{background:var(--fill)}

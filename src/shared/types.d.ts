@@ -112,6 +112,15 @@ export interface Charge {
   pending?: boolean;
 }
 
+/** How often a subscription is charged. */
+export type Every = "week" | "month" | "year";
+export interface Subs {
+  /** Picked in the Ledger: charges from this merchant (merchantKey) at about this price. */
+  added: { id: string; key: string; name: string; cents: number; every: Every }[];
+  /** Not subscriptions: never found again for this merchant at about this price. */
+  dismissed: { key: string; cents: number }[];
+}
+
 export interface Bank {
   items: BankItem[];
   inbox: Charge[];
@@ -125,6 +134,8 @@ export interface Bank {
   logos?: Record<string, string>;
   /** The Accounts sub-tab's order, as "itemId:accountId" (others after, in the bank's order). */
   acctOrder?: string[];
+  /** Subscriptions added by hand and swiped away (see shared/subs.js; from 2.16). */
+  subs?: Subs;
   /** Files from 1.2–1.5 only: moved to Data.trash on load. */
   trash?: (Charge & { trashedAt: Timestamp })[];
 }

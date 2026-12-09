@@ -5,6 +5,7 @@ import { data } from "./data.js";
 import { expenseSheet } from "./expense-sheet.js";
 import { $, targetOf } from "./helpers.js";
 import { forgetRule } from "./merchants.js";
+import { dismissSub } from "./subscriptions.js";
 import { requestSheet } from "./settings.js";
 import { deleteCharge, deleteExpense, restoreFromTrash } from "./trash.js";
 
@@ -128,5 +129,6 @@ function swipeDelete(el) {
   if (k === "inbox") deleteCharge(id);
   else if (k === "trash") restoreFromTrash(id);
   else if (k === "rule") forgetRule(id);
+  else if (k === "sub") dismissSub(id);
   else deleteExpense(id);
 }

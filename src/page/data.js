@@ -33,4 +33,8 @@ for (const it of data.bank.items) {
 data.bank.rules = data.bank.rules || {};
 data.bank.ruleNames = data.bank.ruleNames || {};
 data.bank.logos = data.bank.logos || {};   // merchantKey → logo URL (from Plaid)
+// Subscriptions added by hand and swiped away (see shared/subs.js).
+data.bank.subs = data.bank.subs || { added: [], dismissed: [] };
+data.bank.subs.added = data.bank.subs.added || [];
+data.bank.subs.dismissed = data.bank.subs.dismissed || [];
 data.settings = data.settings || {};   // { bars: "left" | "spent" }

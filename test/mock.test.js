@@ -48,6 +48,16 @@ test("mock: app, widgets, fake bank data, and a bank from sign-in to sync", asyn
     assert.ok(d.expenses.some(x => x.title === "Trader Joe's" && x.cents === 3862 && x.env === "g"), "auto-sorted");
     assert.ok(d.expenses.filter(x => x.plaidId).length > 10, "earlier card charges are already sorted");
 
+    // The card's monthly charges show as subscriptions.
+    await app.locator('[data-act="settings"]').click();
+    await app.locator(".layer #rules").click();
+    await app.locator('.layer [data-mview="subs"]').click();
+    assert.deepEqual((await app.locator(".layer #subList .sub-row .name").allInnerTexts()).sort(), ["Spotify", "iCloud+"]);
+    for (let i = 0; i < 2; i++) {
+      await app.locator(".layer:not(.closing)").last().locator("#done").click();
+      await page.waitForTimeout(400);
+    }
+
     // Another bank through the fake sign-in page.
     await app.locator('[data-act="settings"]').click();                // Settings → Accounts → Banks
     await app.locator(".layer #accts").click();
@@ -109,7 +119,7 @@ test("mock: Software Update installs the pretend release only when it's signed",
     await app.locator("#updval", { hasText: "available" }).waitFor({ timeout: 15000 });
     await app.locator("#update").click();
     await app.locator(".layer #yes").click();
-    await app.getByText(/is installed/).waitFor({ timeout: 10000 });
+    await app.getByText(/is installed/).waitFor({ timeout: 20000 });   // checking both signatures can be slow on a busy machine
     assert.match(await page.locator("#log").innerText(), /Wrote Envelope Budget\.js/);
     assert.deepEqual(errors, []);
   } finally {

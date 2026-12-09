@@ -4,7 +4,7 @@
 // Safari. See ../scriptable-mock/README.md for what a plugin can give.
 
 import { FakePlaid, BANKS, ERRORS, MERCHANTS, ymd } from "/app/fake-plaid.js";
-import { makeSample, makeEmpty } from "/app/sample-data.js";
+import { makeSample, makeEmpty, SUBSCRIPTIONS } from "/app/sample-data.js";
 
 const KEYCHAIN_PREFIX = "envbudget.plaid.";
 const money = c => (c < 0 ? "−$" : "$") + (Math.abs(c) / 100).toFixed(2);
@@ -47,11 +47,13 @@ function addConnectedBank(d, { name, sortedHistory = false } = {}) {
   let cursor = "", lastSync = 0;
 
   if (sortedHistory) {
-    // This month's card spending came from this card and was sorted already;
-    // a few new charges are waiting for the next sync.
+    // This month's card spending (and the subscriptions' earlier charges)
+    // came from this card and was sorted already; a few new charges are
+    // waiting for the next sync.
+    const subs = new Set(SUBSCRIPTIONS.map(s => s[0]));
     for (const x of d.expenses) {
       const date = ymd(new Date(x.ts)), merchant = x.title;
-      if (date < monthStart || x.env === "r" || x.cents <= 0 || NOT_ON_CARD.has(merchant)) continue;
+      if ((date < monthStart && !subs.has(merchant)) || x.env === "r" || x.cents <= 0 || NOT_ON_CARD.has(merchant)) continue;
       const tx = plaid.addTx(it.id, { merchant, cents: x.cents, date, account_id: acc.account_id }, false);
       Object.assign(x, { title: merchant, plaidId: tx.transaction_id, plaidCents: x.cents });
     }

@@ -18,6 +18,11 @@ const MERCHANTS = {
   h: [["Target", 3], ["Home Depot", 1.5], ["Amazon", 2], ["IKEA", 0.8]],
 };
 
+// Monthly subscriptions on the card: [merchant, cents, day of the month,
+// envelope]. Charged the last three months, and this one once the day has
+// come, so Settings → Merchants → Subscriptions finds them.
+export const SUBSCRIPTIONS = [["Spotify", 1199, 12, "h"], ["iCloud+", 299, 5, "h"]];
+
 function rng(seed = 7) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
@@ -50,6 +55,8 @@ export function makeSample(now) {
   month(prev.getFullYear(), prev.getMonth(), new Date(Y, M, 0).getDate());
   month(Y, M, TODAY);
   add("h", Y, M, Math.min(9, TODAY), -1200, "Target", "Return, wrong size");
+  for (const [title, cents, day, env] of SUBSCRIPTIONS)
+    for (let k = 3; k >= 0; k--) if (k || day <= TODAY) { const d = new Date(Y, M - k, day); add(env, d.getFullYear(), d.getMonth(), day, cents, title); }
   const dinner = expenses.filter(x => x.title === "Thai Basil").pop();
   if (dinner) dinner.note = "with Sam";
 

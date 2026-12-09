@@ -1,4 +1,5 @@
-// Settings → Merchants.
+// Settings → Merchants, with icon-only sub-tabs: Merchants (a shop front)
+// and Subscriptions (two arrows going round; subscriptions.js).
 // Remembered merchants: charges from these skip the Inbox and go straight
 // into their envelope. Search, tap to edit, swipe left to delete.
 import { addFromBank, bank, merchantKey } from "./bank.js";
@@ -9,6 +10,7 @@ import { active, dot, envById } from "./model.js";
 import { render } from "./render.js";
 import { tokenScore } from "./search.js";
 import { openSheet, toast } from "./sheets.js";
+import { addSubSheet, dismissSub, subSheet, subsHTML } from "./subscriptions.js";
 import { closeSwipe, openSwipe, removeRow } from "./swipe.js";
 import { trashCharge } from "./trash.js";
 
@@ -28,8 +30,8 @@ function ruleFields(k) {
 let rulesChanged = null;
 // A merchant's logo (Plaid's), or a tile with its first letter when there's
 // none or it doesn't load.
-const logoHTML = k => {
-  const letter = esc((ruleName(k).match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase()), url = bank.logos[k];
+export const logoHTML = (k, name = ruleName(k)) => {
+  const letter = esc((name.match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase()), url = bank.logos[k];
   return `<span class="m-logo" data-letter="${letter}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
 };
 
@@ -39,6 +41,8 @@ export function forgetRule(k) {
   const el = document.querySelector(`.swipe[data-kind="rule"][data-id="${CSS.escape(k)}"]`);
   removeRow(el, () => { if (rulesChanged) rulesChanged(); });
 }
+// The sub-tab shown (kept while the app is open).
+let mView = "merchants";
 export function merchantsSheet(onChange) {
   let q = "";
   const listHTML = () => {
@@ -64,27 +68,46 @@ export function merchantsSheet(onChange) {
   };
   const { sheet, close, live } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title">Merchants</div><button class="link bold" id="done">Done</button></div>
-      <div class="search">${I.search}
-        <input id="mq" type="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-        <button class="clear" id="mqclear" aria-label="Clear search" hidden>${I.xcircle}</button></div>
-      <div id="ruleList">${listHTML()}</div>
-      <button class="add-btn" id="addrule">Add Merchant</button>`);
+      <div class="seg exp-seg" id="mSeg" style="margin-top:4px">
+        <button data-mview="merchants" aria-label="Merchants">${I.store}</button>
+        <button data-mview="subs" aria-label="Subscriptions">${I.repeat}</button></div>
+      <div id="mMerchants">
+        <div class="search">${I.search}
+          <input id="mq" type="search" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button class="clear" id="mqclear" aria-label="Clear search" hidden>${I.xcircle}</button></div>
+        <div id="ruleList">${listHTML()}</div>
+        <button class="add-btn" id="addrule">Add Merchant</button></div>
+      <div id="mSubs"><div id="subList">${subsHTML()}</div>
+        <button class="add-btn" id="addsub">Add Subscription</button></div>`);
   sheet.classList.add("full");
+  const showView = () => {
+    sheet.querySelectorAll("[data-mview]").forEach(b => b.classList.toggle("on", b.dataset.mview === mView));
+    $("#mMerchants", sheet).hidden = mView !== "merchants";
+    $("#mSubs", sheet).hidden = mView !== "subs";
+  };
+  showView();
   const refresh = () => { $("#ruleList", sheet).innerHTML = listHTML(); if (onChange) onChange(); };
   rulesChanged = refresh;
-  live(() => { $("#ruleList", sheet).innerHTML = listHTML(); });
+  live(() => { $("#ruleList", sheet).innerHTML = listHTML(); $("#subList", sheet).innerHTML = subsHTML(); });
   const mq = $("#mq", sheet), clear = $("#mqclear", sheet);
   mq.addEventListener("input", () => { q = mq.value; clear.hidden = !q; $("#ruleList", sheet).innerHTML = listHTML(); });
   mq.addEventListener("keydown", e => { if (e.key === "Enter") mq.blur(); });
   clear.onclick = () => { q = ""; mq.value = ""; clear.hidden = true; $("#ruleList", sheet).innerHTML = listHTML(); };
   $("#done", sheet).onclick = () => { rulesChanged = null; close(); };
   $("#addrule", sheet).onclick = () => ruleSheet(null, refresh);
+  $("#addsub", sheet).onclick = () => addSubSheet();
   sheet.addEventListener("click", e => {
     if (openSwipe && sheet.contains(openSwipe) && !e.target.closest(".swipe-del")) { closeSwipe(openSwipe); return; }
+    const v = e.target.closest("[data-mview]");
+    if (v) { mView = v.dataset.mview; showView(); return; }
     const del = e.target.closest("[data-forget]");
     if (del) { forgetRule(del.dataset.forget); return; }
+    const un = e.target.closest("[data-unsub]");
+    if (un) { dismissSub(un.dataset.unsub); return; }
     const row = e.target.closest("[data-rule]");
-    if (row) ruleSheet(row.dataset.rule, refresh);
+    if (row) { ruleSheet(row.dataset.rule, refresh); return; }
+    const sub = e.target.closest("[data-sub]");
+    if (sub) subSheet(sub.dataset.sub);
   });
 }
 

@@ -16,6 +16,9 @@
 //   • Merchants: charges from these skip the Inbox and go straight into
 //     their envelope (or the Trash). Search, tap to change, swipe left to
 //     delete, or add one before its first charge arrives.
+//     Subscriptions (second sub-tab): card charges that repeat, what they
+//     come to each month and when each is next due. Swipe left if one
+//     isn't; Add Subscription picks a charge from the Ledger.
 //   • Envelopes and widgets show: Money Left (bars full on the 1st,
 //     shrinking) or Money Spent (bars and amounts). Show Cents.
 //   • Credit cards turn orange at: a share of the limit (or Off).

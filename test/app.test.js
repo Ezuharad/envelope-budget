@@ -770,6 +770,69 @@ async function swipeRight(page, selector, dx) {
   await sleep(450);
 }
 
+// Imported monthly charges: Netflix and two Apple plans (and a one-off at
+// Apple); Gym Co typed in by hand.
+function subsData() {
+  const d = makeData();
+  const on = (m, day) => new Date(Y, M - 2 + m, day, 12).getTime();   // the last two months and this one
+  let n = 0;
+  const imp = (title, cents, ts, env) => d.expenses.push({ id: "sub" + n++, env, cents, title, note: "", ts, plaidId: "ps" + n, plaidCents: cents });
+  for (const m of [0, 1, 2]) { imp("Netflix", 1549, on(m, 3), "f"); imp("Apple", 299, on(m, 5), "h"); imp("Apple", 1499, on(m, 8), "h"); }
+  imp("Apple", 89900, on(1, 20), "h");
+  for (const m of [0, 1, 2]) d.expenses.push({ id: "gym" + m, env: "h", cents: 4500, title: "Gym Co", note: "", ts: on(m, 1) });
+  return d;
+}
+
+test("subscriptions: found from imported charges, with a monthly total; swipe left = not one; add one from the Ledger", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator("#rules").click();
+  await sleep(450);
+  assert.deepEqual(await sheet().locator("#mSeg button").evaluateAll(b => b.map(x => x.getAttribute("aria-label"))), ["Merchants", "Subscriptions"]);
+  await sheet().locator('[data-mview="subs"]').click();
+  const names = () => sheet().locator("#subList .sub-row .name").allInnerTexts();
+  assert.deepEqual((await names()).sort(), ["Apple", "Apple", "Netflix"], "two Apple plans; the one-off and the typed-in gym aren't");
+  assert.equal(await sheet().locator("#subList .hero-amt").innerText(), "$33.47", "2.99 + 14.99 + 15.49");
+  assert.match(await sheet().locator('#subList .swipe[data-id="f:netflix:1549"]').innerText(), /Netflix\s+Eating out · Next \w{3} 3\s+\$15\.49\s+monthly/);
+  // Swipe Netflix away: not a subscription, for good.
+  await swipeRight(page, '.swipe[data-kind="sub"][data-id="f:netflix:1549"] .swipe-body', -320);
+  await sleep(400);
+  assert.deepEqual((await names()).sort(), ["Apple", "Apple"]);
+  assert.deepEqual((await saved()).bank.subs.dismissed, [{ key: "netflix", cents: 1549 }]);
+  assert.equal(await sheet().locator("#subList .hero-amt").innerText(), "$17.98");
+  // Add the gym from the Ledger, yearly; then make it monthly on its page.
+  await sheet().locator("#addsub").click();
+  await sleep(450);
+  await sheet().locator("#sq").fill("gym");
+  assert.equal(await sheet().locator("[data-pick]").count(), 3);
+  await sheet().locator("[data-pick]").first().click();
+  await sleep(450);
+  assert.match(await sheet().locator(".as-msg").innerText(), /Gym Co · \$45\.00/);
+  await sheet().locator('[data-often="year"]').click();
+  await sleep(500);
+  const added = (await saved()).bank.subs.added;
+  assert.equal(added.length, 1);
+  assert.deepEqual({ ...added[0], id: "" }, { id: "", key: "gym co", name: "Gym Co", cents: 4500, every: "year" });
+  await sheet().locator(`.swipe[data-id="${added[0].id}"] .swipe-body`).click();
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "Gym Co");
+  assert.equal(await sheet().locator(".sub-charge").count(), 3, "its charges");
+  await sheet().locator('[data-every="month"]').click();
+  await sleep(200);
+  assert.equal((await saved()).bank.subs.added[0].every, "month");
+  assert.equal(await sheet().locator('[data-every="month"]').getAttribute("class"), "on");
+  await sheet().locator("#done").click();
+  await sleep(400);
+  // Changing how often a found one is makes it one of yours; its page stays open.
+  await sheet().locator('.swipe[data-id="f:apple:1499"] .swipe-body').click();
+  await sleep(450);
+  await sheet().locator('[data-every="week"]').click();
+  await sleep(200);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "Apple");
+  assert.equal(await sheet().locator('[data-every="week"]').getAttribute("class"), "on");
+  assert.deepEqual((await saved()).bank.subs.added.map(a => [a.key, a.cents, a.every]), [["gym co", 4500, "month"], ["apple", 1499, "week"]]);
+}, { data: subsData() }));
+
 test("expenses: swipe right for a refund (filled in, still to approve); not on refunds, moves or the Trash", () => withApp(async ({ page, sheet, saved }) => {
   await page.click('[data-act="tab"][data-id="arch"]');
   await page.click('[data-act="expview"][data-id="archive"]');
