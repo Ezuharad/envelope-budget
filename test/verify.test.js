@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { verifyRelease, signRelease, newReleaseKeys, fromBase64, toBase64 } = require("../src/shared/verify.js");
+const { verifyRelease, signRelease, newReleaseKeys, fromBase64, toBase64, utf8Text } = require("../src/shared/verify.js");
 const { check, publicKeys } = require("../scripts/sign.js");
 const { TEST_KEYS } = require("../scripts/build");
 
@@ -45,6 +45,20 @@ test("verify: both signatures are needed (one valid one isn't enough)", () => {
 test("verify: malformed .sig files are refused, never thrown", () => {
   for (const bad of ["", "null", "{}", "<html>Not Found</html>", JSON.stringify({ ...parts, v: 2 }), JSON.stringify({ ...parts, ed25519: "!!" }), JSON.stringify({ ...parts, slhdsa: "" })])
     assert.equal(verifyRelease(msg, bad, keys.public), false, bad.slice(0, 30));
+});
+
+test("verify: the .sig has a non-ASCII ✓ (so iOS 27 can't read it as UTF-7), and old all-ASCII ones still verify", () => {
+  assert.equal(parts.enc, "utf-8 ✓");
+  assert.ok(/[^\x00-\x7f]/.test(sig));
+  const { enc, ...old } = parts;
+  assert.equal(verifyRelease(msg, JSON.stringify(old), keys.public), true, "2.13–2.16.1's format");
+});
+
+test("verify: utf8Text decodes UTF-8 like Node does; bad bytes become U+FFFD", () => {
+  for (const t of ["", "abc+CYHUH-x", "// Gudget 2.16.2 · build 29 · abcdef1", "é ✓ € 😀", sig])
+    assert.equal(utf8Text(new Uint8Array(Buffer.from(t, "utf8"))), t);
+  for (const b of [[0x61, 0xe2, 0x9c], [0xff, 0x41], [0xc0, 0x80], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xe2, 0x41]])
+    assert.match(utf8Text(new Uint8Array(b)), /^a?\ufffd+A?$/, JSON.stringify(b));
 });
 
 test("verify: base64 round trip", () => {

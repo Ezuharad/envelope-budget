@@ -55,6 +55,8 @@ export function bankSheet(id) {
   const g = bankGroupOf(id); if (!g.length) return;
   const head = g[0], st = groupStatus(g);
   const broken = g.find(it => it.error && needsLogin(it.error.error_code));
+  // Add Accounts goes to the connection that lost its accounts, if one has.
+  const lost = g.find(it => it.error && it.error.error_code === "NO_ACCOUNTS");
   const since = g.map(it => it.since).filter(Boolean).sort()[0] || "";
   const [, sm, sd] = since.split("-").map(Number);
   const waiting = (it, acc) => bank.inbox.filter(x => x.item_id === it.item_id && x.account_id === acc).length;
@@ -78,7 +80,7 @@ export function bankSheet(id) {
   });
   if (broken) $("#reconnect", sheet).onclick = () => { close(); connectBank(broken.item_id); };
   // A new card comes in through the first (oldest) connection's account picker.
-  $("#addacc", sheet).onclick = () => { close(); connectBank(head.item_id, true); };
+  $("#addacc", sheet).onclick = () => { close(); connectBank((lost || head).item_id, true); };
   $("#unlink", sheet).onclick = () => { close(); setTimeout(() => confirmUnlink(id), 250); };
 }
 

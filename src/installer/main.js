@@ -9,7 +9,7 @@
 // An existing "Envelope Budget" is only replaced after asking, and is first
 // copied to EnvelopeBudget/script-backup.js (as Software Update does).
 import { APP_URL, sigUrl } from "../shared/release.js";
-import { fromBase64, readStamp, verifyRelease } from "../shared/verify.js";
+import { fromBase64, readStamp, utf8Text, verifyRelease } from "../shared/verify.js";
 
 const NAME = "Envelope Budget";
 const KEYS = __RELEASE_KEYS__;
@@ -38,11 +38,13 @@ async function install() {
   try { app = await get(APP_URL); } catch (e) { return offline(); }
   if (app.status !== 200) return say("Couldn't download Envelope Budget", app.status === 404 ? "There's no release on GitHub." : `GitHub answered ${app.status}.`);
   const notSigned = () => say("Not installed", "The download isn't signed with Gudget's key, so it wasn't installed.");
-  const stamp = readStamp(app.data.toRawString());
+  // Text is decoded here, never with toRawString(), which can guess the
+  // wrong encoding (see shared/verify.js).
+  const bytes = fromBase64(app.data.toBase64String()), stamp = readStamp(utf8Text(bytes.subarray(0, 400)));
   if (!stamp) return notSigned();
   // The signature from the release with that version (see shared/release.js).
   try { sig = await get(sigUrl(stamp.version)); } catch (e) { return offline(); }
-  const valid = sig.status === 200 && verifyRelease(fromBase64(app.data.toBase64String()), sig.data.toRawString(), KEYS);
+  const valid = sig.status === 200 && verifyRelease(bytes, utf8Text(fromBase64(sig.data.toBase64String())), KEYS);
   if (!valid) return notSigned();
 
   let fm;

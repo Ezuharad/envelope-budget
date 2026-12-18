@@ -1,7 +1,7 @@
 // Home Screen: small / medium / large. Lock Screen: inline / circular /
 // rectangular. Long-press the widget → Edit Widget → Parameter: type an
 // envelope's name to show just that envelope; leave it empty for all of them.
-import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsCents, showsSpent, signInNeeded, tone, totalTone } from "../shared/rules.js";
+import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsCents, showsSpent, bankTrouble, tone, totalTone } from "../shared/rules.js";
 import { CURRENCY } from "./config.js";
 
 const PALETTE = {
@@ -40,7 +40,7 @@ function monthSummary(d) {
     days: daysLeft === 1 ? "Last day" : `${daysLeft} days left`,
     toSort: (bank.inbox || []).length,
     // A bank that needs signing in again.
-    signIn: signInNeeded(d),
+    signIn: bankTrouble(d),
     // A credit card at or past its warning level (Settings).
     card: cardAlert(d),
   };

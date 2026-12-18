@@ -71,6 +71,13 @@ test("installer: installs a signed release when there's no copy yet", async () =
   assert.deepEqual(r.requested, [APP_URL, SIG_URL]);
 });
 
+test("installer: an all-ASCII .sig (read as UTF-7 by iOS 27) is still accepted", async () => {
+  const { enc, ...old } = JSON.parse(signed(CODE).sig);
+  assert.match(JSON.stringify(old), /\+/, "it has a + for iOS to misread");
+  const r = await runInstaller({ web: release({ code: CODE, sig: JSON.stringify(old) }) });
+  assert.equal(r.files[PATH], CODE);
+});
+
 test("installer: never installs a release that isn't signed with Gudget's keys", async () => {
   const other = newReleaseKeys().secret, good = signed(CODE);
   const cases = {

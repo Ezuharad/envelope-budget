@@ -1,6 +1,6 @@
 // The Inbox and Trash lists, pull to sync, and sorting a charge.
 // Inbox sub-tab: set-up prompts until a bank is connected, then the charges.
-import { MONTHS, keyOf, needsLogin } from "../shared/rules.js";
+import { MONTHS, bankBroken, keyOf, needsLogin } from "../shared/rules.js";
 import { suppressTaps } from "./actions.js";
 import { acctLabel, addFromBank, bank, bankItem, bankState, dateTs, imports, merchantKey, syncBank } from "./bank.js";
 import { save } from "./bridge.js";
@@ -57,12 +57,17 @@ export function trashListHTML() {
 }
 
 // Imported charges waiting for an envelope, under a warning if a bank
-// needs signing in again.
+// that imports can't sync until you do something: sign in again, or (when
+// Plaid can't find its accounts, NO_ACCOUNTS) pick its accounts again.
 function sortListHTML() {
-  const broken = bank.items.filter(it => imports(it) && it.error && needsLogin(it.error.error_code));
-  const warn = broken.length ? `<div class="banner">
-        <div><b>${esc(broken[0].name)}</b>${broken.length > 1 ? `and ${broken.length - 1} more need` : "Needs"} you to sign in again.</div>
-        <button class="pill small" data-act="bankreconnect" data-id="${broken[0].item_id}">Reconnect</button></div>` : "";
+  const broken = bank.items.filter(it => imports(it) && bankBroken(it));
+  const first = broken[0], login = first && needsLogin(first.error.error_code), lost = first && first.error.error_code === "NO_ACCOUNTS";
+  const what = login ? "you to sign in again" : lost ? "you to pick its accounts again" : "attention: it couldn't sync";
+  const warn = first ? `<div class="banner">
+        <div><b>${esc(first.name)}</b>${broken.length > 1 ? ` and ${broken.length - 1} more need` : "Needs"} ${what}.</div>
+        ${login ? `<button class="pill small" data-act="bankreconnect" data-id="${first.item_id}">Reconnect</button>`
+          : lost ? `<button class="pill small" data-act="bankaddaccts" data-id="${first.item_id}">Add Accounts</button>`
+          : `<button class="pill small" data-act="bankopen" data-id="${first.item_id}">Open</button>`}</div>` : "";
   if (!bank.inbox.length) return warn + `<div class="empty" style="padding:28px 20px">${I.check}<b>All caught up</b></div>`;
   return warn + byMonth(bank.inbox, r => chargeRow(r, "inbox"), r => dateTs(r.date));
 }

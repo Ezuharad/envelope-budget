@@ -1,6 +1,6 @@
 // Settings and its sheets (Request With, Plaid Keys). Accounts (with the
 // banks) and Merchants open from its first group.
-import { CARD_WARN_DEFAULT, cardWarnPct, showsCents, signInNeeded } from "../shared/rules.js";
+import { CARD_WARN_DEFAULT, bankTrouble, cardWarnPct, showsCents } from "../shared/rules.js";
 import { accountsSheet } from "./accounts.js";
 import { bank, bankState, plaidMsg } from "./bank.js";
 import { plaid, post, save } from "./bridge.js";
@@ -18,7 +18,7 @@ export function settingsSheet() {
   const { sheet, close, live } = openSheet(`
       <div class="sheet-head"><span></span><div class="sheet-title">Settings</div><button class="link bold" id="done">Done</button></div>
       <div class="group" style="margin-top:6px">
-        <button class="set-row" id="accts"><span>Accounts</span><i class="alert-dot" id="acctdot" aria-label="A bank needs you to sign in again" ${signInNeeded(data) ? "" : "hidden"}></i>${I.disc}</button>
+        <button class="set-row" id="accts"><span>Accounts</span><i class="alert-dot" id="acctdot" aria-label="A bank needs attention" ${bankTrouble(data) ? "" : "hidden"}></i>${I.disc}</button>
         <button class="set-row" id="rules"><span>Merchants</span><span class="val" id="nrules">${nRules()}</span>${I.disc}</button>
       </div>
       <div class="form-title">Envelopes and widgets show</div>
@@ -37,7 +37,7 @@ export function settingsSheet() {
     $("#payval", sheet).textContent = payName();
     $("#keysval", sheet).textContent = bankState.configured ? "Saved" : "Not set";
     $("#nrules", sheet).textContent = nRules();
-    $("#acctdot", sheet).hidden = !signInNeeded(data);
+    $("#acctdot", sheet).hidden = !bankTrouble(data);
   };
   live(refresh);
   mountAbout(sheet);

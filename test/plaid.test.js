@@ -169,6 +169,33 @@ test("plaid: set up, connect, sync, sort, reconnect, disconnect", async () => {
     await sleep(2500);
     assert.equal(await page.locator('[data-act="bankreconnect"]').count(), 0);
 
+    // Plaid can't find the bank's accounts any more (NO_ACCOUNTS): no charges
+    // come in, so it's never "Up to date": a red dot and a banner with Add Accounts.
+    const gearDot = () => page.locator('[data-act="settings"] .badge.dot').count();
+    assert.equal(await gearDot(), 0);
+    plaid.state.syncError = { error_code: "NO_ACCOUNTS", error_message: "No valid accounts were found at the financial institution." };
+    await pullToSync(page);
+    assert.equal(lastToast(), "Lakeside Credit Union couldn't sync");
+    assert.match(await page.locator(".banner").innerText(), /Lakeside Credit Union\s*Needs you to pick its accounts again/);
+    assert.equal(await gearDot(), 1);
+    plaid.state.syncError = null;
+    plaid.state.pickerAddsCard = false;   // the same card is picked again
+    await page.click('[data-act="bankaddaccts"]');
+    await sleep(2500);
+    assert.equal(plaid.state.pickerOpened, 1, "Plaid's account picker for that bank");
+    assert.deepEqual(Object.keys((await saved()).bank.items[0].accounts), ["acc1"]);
+    plaid.state.pickerAddsCard = true;
+    assert.equal(await page.locator(".banner").count(), 0);
+    assert.equal(await gearDot(), 0);
+    // An error that passes by itself (no internet): said in the toast, but no dot or banner.
+    plaid.state.syncError = { error_code: "INSTITUTION_DOWN", error_message: "The bank is down." };
+    await pullToSync(page);
+    assert.equal(lastToast(), "Lakeside Credit Union couldn't sync");
+    assert.equal(await gearDot(), 0);
+    assert.equal(await page.locator(".banner").count(), 0);
+    plaid.state.syncError = null;
+    await pullToSync(page);
+
     // Settings → Accounts: balances from the sync; a card's amount owed and limit.
     d = await saved();
     assert.deepEqual(d.bank.items[0].accounts.acc1.bal, { current: 41230, available: 458770, limit: 500000 });
@@ -326,6 +353,57 @@ test("plaid: connecting from Settings → Accounts: Only Show Balances stays the
       assert.deepEqual(app.errors, []);
     } finally { await app.close(); }
   }
+});
+
+// A bank gave its accounts new ids, Plaid lost them (NO_ACCOUNTS), and Add
+// Accounts brought them back under the new ids: each new account takes its
+// old twin's place (same type and last four digits) with its settings.
+test("plaid: accounts back under new ids replace their old copies, keeping their settings", async () => {
+  const row = (id, account_id) => ({ id, item_id: "it", account_id, merchant: "Cafe", cents: 500, date: "2026-11-18", pending: false });
+  const data = makeData();
+  data.bank = {
+    items: [{ item_id: "it", name: "Bank", since: "2026-10-01", cursor: "c0", lastSync: 0, error: null, accounts: {
+      card: { name: "Card", mask: "1111", type: "credit", nick: "Groceries Card", total: false },
+      chk: { name: "Checking", mask: "2222", type: "depository", noImport: true, hidden: true },
+      sav: { name: "Savings", mask: "3333", type: "depository", noImport: true },
+      // What the sync after Add Accounts left (before 2.16.2): the new copies, with default settings.
+      card2: { name: "Card", mask: "1111", type: "credit" },
+      chk2: { name: "Checking", mask: "2222", type: "depository" },
+    } }],
+    inbox: [row("old1", "card"), row("dup1", "card2")], ignored: [], rules: {}, ruleNames: {},
+    acctOrder: ["it:chk", "it:card", "it:card2"],
+  };
+  const acct = (account_id, name, mask, type) => ({ account_id, name, mask, type, balances: { current: 1, available: 1, limit: null } });
+  const tx = (id, account_id) => ({ transaction_id: id, account_id, amount: 7, date: "2026-11-19", authorized_date: "2026-11-19",
+    merchant_name: "Shop " + id, name: "SHOP", pending: false, pending_transaction_id: null, personal_finance_category: { primary: "GENERAL_MERCHANDISE", detailed: "X" } });
+  const plaid = {
+    KEYS: {}, state: { calls: [] },
+    handle(url) {
+      const path = url.replace(/^https:\/\/\w+\.plaid\.com/, "");
+      this.state.calls.push(path);
+      if (path === "/accounts/get") return { accounts: [acct("card2", "Card", "1111", "credit"), acct("chk2", "Checking", "2222", "depository"), acct("sav2", "Savings", "3333", "depository")] };
+      if (path !== "/transactions/sync") return {};
+      return { added: [tx("a", "card2"), tx("b", "chk2"), tx("c", "sav2")], modified: [], removed: [], next_cursor: "c1", has_more: false, accounts: [] };
+    },
+  };
+  const keychain = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
+    "envbudget.plaid.items": '["it"]', "envbudget.plaid.token.it": "tok" };
+  const app = await openApp(browser, { data, plaid, keychain });
+  try {
+    await sleep(1500);   // the sync on launch
+    const b = (await app.saved()).bank, a = b.items[0].accounts;
+    assert.deepEqual(Object.keys(a).sort(), ["card2", "chk2", "sav2"], "one copy of each");
+    assert.equal(a.card2.nick, "Groceries Card");
+    assert.equal(a.card2.total, false);
+    assert.equal(a.card2.noImport, undefined);
+    assert.equal(a.chk2.noImport, true, "Import Charges stays off");
+    assert.equal(a.chk2.hidden, true);
+    assert.equal(a.sav2.noImport, true, "also for one that wasn't added yet");
+    assert.deepEqual(b.inbox.map(r => [r.id, r.account_id]).sort(), [["a", "card2"], ["dup1", "card2"], ["old1", "card2"]],
+      "the old account's charges move over; only the card's new charge came in (the others don't import)");
+    assert.deepEqual(b.acctOrder, ["it:chk2", "it:card2"], "its place in your order");
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
 });
 
 test("plaid: merchants sent to the Trash, Trash empties after 30 days, Inbox grouped by month", async () => {

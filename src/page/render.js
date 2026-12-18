@@ -1,5 +1,5 @@
 // App state, drawing the current tab and the tab bar, budget meters.
-import { barFrac, showsSpent, signInNeeded } from "../shared/rules.js";
+import { bankTrouble, barFrac, showsSpent } from "../shared/rules.js";
 import { bank } from "./bank.js";
 import { mountHist } from "./charts.js";
 import { data } from "./data.js";
@@ -13,7 +13,7 @@ import { payCfg } from "./payments.js";
 
 // The gear has a red dot while a bank needs you to sign in again (it's in
 // Settings → Accounts → Banks).
-const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}${signInNeeded(data) ? `<em class="badge dot" aria-label="A bank needs you to sign in again"></em>` : ""}</button>`;
+const gearBtn = () => `<button class="icon" data-act="settings" aria-label="Settings">${I.gear}${bankTrouble(data) ? `<em class="badge dot" aria-label="A bank needs attention"></em>` : ""}</button>`;
 // Large title at the top of each tab, with the Settings gear (and anything
 // else given, like Done) on the same line.
 export const title = (name, extra = "") => `<div class="title-row"><h1 class="large">${name}</h1><span class="title-acts">${extra}${gearBtn()}</span></div>`;
@@ -34,7 +34,16 @@ export function render() {
   document.body.classList.toggle("edit", state.edit);
   if (state.tab === "env") view.innerHTML = envHTML();
   else if (state.tab === "arch") view.innerHTML = expensesHTML();
-  else { view.innerHTML = histHTML(); mountCards(); mountHist(); }
+  else {
+    // The charts are drawn after the HTML goes in, and drawing them measures
+    // the page while it's still short, which scrolled it to the top (after
+    // deleting or editing an expense, or a sync). Hold its height meanwhile.
+    const y = scrollY, held = view.style.minHeight;
+    view.style.minHeight = `${Math.max(view.offsetHeight, y + innerHeight)}px`;
+    view.innerHTML = histHTML(); mountCards(); mountHist();
+    view.style.minHeight = held;
+    if (scrollY !== y) scrollTo(0, y);
+  }
   renderTabbar();
 }
 function renderTabbar() {

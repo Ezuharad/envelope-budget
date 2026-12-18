@@ -4,7 +4,7 @@
 // few times a day); opening it syncs if the last sync is over 5 minutes old.
 // "After Cards" is the cash in bank accounts minus what's owed on cards;
 // accounts with Count in Totals off (total: false) are listed but left out.
-import { cardTone, cardUsed, cardWarnPct, signInNeeded } from "../shared/rules.js";
+import { bankTrouble, cardTone, cardUsed, cardWarnPct } from "../shared/rules.js";
 import { acctName, ago, bank, bankItem, bankState, syncBank } from "./bank.js";
 import { bankSheet, banksHTML } from "./banks.js";
 import { save } from "./bridge.js";
@@ -48,7 +48,7 @@ function accountsHTML() {
   const v = acctView();
   return `<div class="seg exp-seg" id="acctSeg">
         <button data-act="acctview" data-id="accounts" class="${v === "accounts" ? "on" : ""}" aria-label="Accounts">${I.card}</button>
-        <button data-act="acctview" data-id="banks" class="${v === "banks" ? "on" : ""}" aria-label="Banks">${I.bank}${signInNeeded(data) ? `<i class="alert-dot"></i>` : ""}</button></div>
+        <button data-act="acctview" data-id="banks" class="${v === "banks" ? "on" : ""}" aria-label="Banks">${I.bank}${bankTrouble(data) ? `<i class="alert-dot"></i>` : ""}</button></div>
       ${v === "banks" ? banksBody() : accountsBody()}`;
 }
 

@@ -678,6 +678,26 @@ test("switching sub-tabs keeps the page where it was", () => withApp(async ({ pa
   assert.equal(await page.evaluate(() => scrollY), 60);
 }, { data: withInbox(), keychain: KEYS }));
 
+test("history: deleting an expense from a day's list updates the charts and keeps the page where it was", () => withApp(async ({ page }) => {
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await page.click('[data-act="hview"][data-id="cal"]');
+  await page.click('[data-act="calday"][data-id="6"]');
+  await page.evaluate(() => scrollTo(0, 150));
+  const day = () => page.locator('.cal-d[data-id="6"] .t').innerText();
+  assert.equal(await day(), "$129");
+  const spent = await page.locator(".hero-amt").first().innerText();
+  // A full swipe left on the first row deletes it.
+  const sel = "#daylist .swipe .swipe-body", r = await page.locator(sel).first().boundingBox();
+  const y = r.y + r.height / 2, x = r.x + r.width - 20;
+  await touch(page, sel, [[x, y], ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => [x - 340 * i / 8, y])]);
+  await sleep(1000);
+  assert.equal(await page.locator("#daylist .swipe").count(), 1);
+  assert.equal(await day(), "$16", "the calendar");
+  assert.match(await page.locator("#readout").innerText(), /Nov 6 · \$15\.83/);
+  assert.notEqual(await page.locator(".hero-amt").first().innerText(), spent, "the Spent card");
+  assert.equal(await page.evaluate(() => scrollY), 150, "not back at the top");
+}));
+
 test("history: the envelope list works as filter chips, the same on every chart", () => withApp(async ({ page }) => {
   await page.click('[data-act="tab"][data-id="hist"]');
   const on = () => page.$$eval('#chips [data-act="legend"]', b => b.filter(x => !x.classList.contains("off")).map(x => x.dataset.id));
@@ -1025,6 +1045,13 @@ test("software update: a newer build is offered, and installing replaces the scr
   assert.equal(ctx.files["/docs/EnvelopeBudget/script-backup.js"], "// the script as installed");
   assert.ok(ctx.requested.includes("https://github.com/Ezuharad/envelope-budget/releases/download/v9.9.9/Envelope.Budget.js.sig"), "the signature from that release, not whatever is latest by then");
 }, { release: signed(release("9.9.9", 99999, "new code").code) }));
+
+// 2.13–2.16.1's .sig was all ASCII, which Scriptable on iOS 27 reads as
+// UTF-7 (the harness's textData does too): the bytes are decoded by the app now.
+const asciiSig = rel => { const { enc, ...old } = JSON.parse(rel.sig); return { code: rel.code, sig: JSON.stringify(old) }; };
+test("software update: an all-ASCII .sig (read as UTF-7 by iOS 27) is still accepted", () => withApp(async ({ page, sheet }) => {
+  assert.equal(await (await openAbout(page, sheet)).innerText(), "9.9.9 available");
+}, { release: asciiSig(signed(release("9.9.9", 99999, "new code").code)) }));
 
 // A newer build that isn't signed with Gudget's keys is never offered or installed.
 const other = newReleaseKeys().secret, newCode = release("9.9.9", 99999, "new code").code;

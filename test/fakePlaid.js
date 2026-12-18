@@ -51,7 +51,8 @@ function createFakePlaid() {
       case "/institutions/get": return { institutions: [] };
       case "/link/token/create":
         state.updateMode = !!b.access_token;
-        if (b.update && b.update.account_selection_enabled) state.addedCard = true;   // the picker: a second card is shared
+        // The picker: a second card is shared (unless pickerAddsCard is false).
+        if (b.update && b.update.account_selection_enabled) { state.pickerOpened = (state.pickerOpened || 0) + 1; if (state.pickerAddsCard !== false) state.addedCard = true; }
         return { link_token: "link-token", hosted_link_url: "https://hosted.plaid.com/link/test" };
       case "/link/token/get":
         return state.updateMode

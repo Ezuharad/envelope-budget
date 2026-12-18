@@ -10,7 +10,13 @@
 // post-quantum library (which could accept a forgery) is enough by itself.
 //
 // The signatures sit next to the release as Envelope.Budget.js.sig:
-//   {"v":1,"ed25519":"<base64>","slhdsa":"<base64>"}
+//   {"v":1,"enc":"utf-8 ✓","ed25519":"<base64>","slhdsa":"<base64>"}
+// "enc" is there only for its non-ASCII ✓ (from 2.16.2): Scriptable's
+// Data.toRawString() on iOS 27 reads an all-ASCII file as UTF-7, which
+// turns every "+…-" in the base64 into other characters, so 2.13–2.16.1
+// saw "Not signed". With a ✓ in it the file can't be UTF-7. New code never
+// lets iOS guess: it decodes the bytes itself (utf8Text). verifyRelease
+// ignores fields it doesn't know.
 // and cover the file's exact bytes. The public keys (base64) are
 // release-key.pub.json, put into the app by the build (__RELEASE_KEYS__).
 //
@@ -55,6 +61,22 @@ export function fromBase64(s) {
   return out;
 }
 
+/** UTF-8 bytes to text, decoded here (Scriptable has no TextDecoder, and
+ * Data.toRawString() guesses the encoding: see the top of this file).
+ * Bad or cut-off sequences become U+FFFD. @param {Uint8Array} b */
+export function utf8Text(b) {
+  let s = "";
+  for (let i = 0; i < b.length;) {
+    const c = b[i];
+    const n = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : -1;
+    let cp = n === 0 ? c : n === 1 ? c & 31 : n === 2 ? c & 15 : c & 7, k = 1;
+    for (; n > 0 && k <= n && i + k < b.length && (b[i + k] & 0xc0) === 0x80; k++) cp = (cp << 6) | (b[i + k] & 63);
+    if (n < 0 || k <= n || (n === 2 && (cp < 0x800 || (cp >= 0xd800 && cp < 0xe000))) || (n === 3 && (cp < 0x10000 || cp > 0x10ffff))) { s += "\ufffd"; i += Math.max(1, k); continue; }
+    s += String.fromCodePoint(cp); i += n + 1;
+  }
+  return s;
+}
+
 /** Bytes to base64 (with padding). @param {Uint8Array} b */
 export function toBase64(b) {
   let s = "";
@@ -94,6 +116,7 @@ export function verifyRelease(bytes, sigText, keys) {
 export function signRelease(bytes, secretKeys) {
   return JSON.stringify({
     v: 1,
+    enc: "utf-8 ✓",   // keeps old versions from reading the file as UTF-7 (top of this file)
     ed25519: toBase64(ed25519.sign(bytes, fromBase64(secretKeys.ed25519))),
     slhdsa: toBase64(slh_dsa_sha2_128s.sign(bytes, fromBase64(secretKeys.slhdsa))),
   });

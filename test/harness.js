@@ -128,9 +128,21 @@ function installScriptable({ data, screen = SCREENS.mini, widget = null, plaid =
 }
 
 // Scriptable's Data, for text: what Request.load() gives and FileManager.write() takes.
+// toRawString() guesses the encoding like Scriptable on iOS 27: text with
+// no byte above 127 is read as UTF-7, where "+…-" is base64 for UTF-16
+// (the phone read 2.16.1's .sig like that and said "Not signed").
 function textData(text) {
   const buf = Buffer.from(text, "utf8");
-  return { toRawString: () => text, toBase64String: () => buf.toString("base64"), getBytes: () => [...buf] };
+  const ascii = buf.every(b => b < 128);
+  return { toRawString: () => ascii ? fromUtf7(text) : text, toBase64String: () => buf.toString("base64"), getBytes: () => [...buf] };
+}
+function fromUtf7(s) {
+  return s.replace(/\+([A-Za-z0-9+/]*)-?/g, (m, b64) => {
+    if (!b64) return m.endsWith("-") ? "+" : m;
+    const bytes = Buffer.from(b64, "base64"), units = [];
+    for (let i = 0; i + 1 < bytes.length; i += 2) units.push((bytes[i] << 8) | bytes[i + 1]);
+    return String.fromCharCode(...units);
+  });
 }
 
 // A release signed with the test keys (test/keys/), which the bundled app

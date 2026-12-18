@@ -118,7 +118,7 @@ export const PLAID = {
         try { const g = await this.call("/item/get", { access_token: token }); if (g.item && g.item.institution_id) inst = { institution_id: g.item.institution_id }; } catch (e) {}
       }
       if (it.balancesOnly) {
-        try { out.push({ item_id: it.item_id, ...inst, balancesOnly: true, accounts: ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct) }); }
+        try { out.push({ item_id: it.item_id, ...inst, balancesOnly: true, complete: true, accounts: ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct) }); }
         catch (e) { out.push({ item_id: it.item_id, error: { error_code: e.error_code || "UNKNOWN", error_message: e.display_message || e.error_message || String(e) } }); }
         continue;
       }
@@ -142,8 +142,9 @@ export const PLAID = {
             more = r.has_more;
           }
           // Every account's balance, not just those with new charges (the
-          // sync's own list is kept if this fails).
-          try { res.accounts = ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct); } catch (e) {}
+          // sync's own list is kept if this fails). complete: the list is
+          // every account Plaid has for this connection (see updateAccounts).
+          try { res.accounts = ((await this.call("/accounts/get", { access_token: token })).accounts || []).map(slimAcct); res.complete = true; } catch (e) {}
           out.push(res); break;
         } catch (e) {
           if (e && e.error_code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" && attempt++ < 3) continue;

@@ -59,6 +59,12 @@ test("shared rules: give the app's and widget's answers", () => {
   assert.equal(r.barFrac(1500, 1000, false), 0);
   assert.equal(r.barFrac(5, 0, true), 1);
   assert.ok(r.needsLogin("ITEM_LOGIN_REQUIRED") && !r.needsLogin("RATE_LIMIT"));
+  const bankWith = code => ({ bank: { items: [{ item_id: "i", error: code ? { error_code: code } : null }] } });
+  assert.ok(r.bankTrouble(bankWith("ITEM_LOGIN_REQUIRED")), "sign-in");
+  assert.ok(r.bankTrouble(bankWith("NO_ACCOUNTS")), "lost its accounts");
+  assert.ok(!r.bankTrouble(bankWith("NETWORK")) && !r.bankTrouble(bankWith("INSTITUTION_DOWN")), "passing errors: no dot");
+  assert.ok(!r.bankTrouble(bankWith("INVALID_API_KEYS")), "wrong Plaid keys aren't a bank's problem");
+  assert.ok(!r.bankTrouble(bankWith(null)) && !r.bankTrouble({}), "no errors");
 });
 
 test("shared rules: envelopes that don't track pace are never orange, alone or in totals", () => {

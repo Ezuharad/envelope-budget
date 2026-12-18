@@ -94,11 +94,19 @@ export function barFrac(spent, budget, spentMode) {
 /** @param {string} code */
 export const needsLogin = code => ["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "NO_TOKEN",
   "OAUTH_INVALID_TOKEN", "OAUTH_CONSENT_EXPIRED", "INVALID_ACCESS_TOKEN"].includes(code);
-// A connected bank that needs signing in again (importing or not: banks with
-// importing off still bring their balances). The red dot on the Settings
-// gear (and Settings → Accounts → Banks) and the widget's alert.
+// Sync errors that get no red dot: ones that pass by themselves (no
+// internet, Plaid or the bank busy or down) and wrong Plaid keys (not one
+// bank's problem; Settings → Plaid Keys). The bank's row still says so, in red.
+const PASSING = ["NETWORK", "PRODUCT_NOT_READY", "RATE_LIMIT", "RATE_LIMIT_EXCEEDED", "INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING",
+  "INSTITUTION_NOT_AVAILABLE", "INTERNAL_SERVER_ERROR", "PLANNED_MAINTENANCE", "INVALID_API_KEYS"];
+/** A connection whose last sync failed in a way that needs you (signing in, or e.g. NO_ACCOUNTS: pick its accounts again). */
+export const bankBroken = it => !!it.error && !PASSING.includes(it.error.error_code);
+// Any such connection, importing or not (banks with importing off still
+// bring their balances): the red dot on the Settings gear, Settings →
+// Accounts and its Banks tab, and the widget's alert. (Until 2.16.2 only
+// sign-in counted, so a bank that had lost its accounts stopped importing unseen.)
 /** @param {Data} d */
-export const signInNeeded = d => ((d.bank && d.bank.items) || []).some(it => !!it.error && needsLogin(it.error.error_code));
+export const bankTrouble = d => ((d.bank && d.bank.items) || []).some(bankBroken);
 
 // Accounts (from Plaid). A credit card turns orange once this share of its
 // limit is used (Settings; 0 = never) and red at the limit.

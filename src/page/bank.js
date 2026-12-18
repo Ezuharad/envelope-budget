@@ -62,6 +62,7 @@ const isCardPayment = (it, t) => {
 // Fold one item's sync result into the app's data. Returns counts.
 function mergeSync(it, res) {
   const n = { inbox: 0, auto: 0, trashed: 0, removed: 0, skipped: 0 };
+  if (res.complete) replaceAccounts(it, res.accounts);
   updateAccounts(it, res.accounts);
   if (res.balancesOnly) { it.error = null; return n; }
   const upsert = (t, modified) => {
@@ -125,6 +126,43 @@ function mergeSync(it, res) {
   return n;
 }
 
+// An account that's back under a new id. Banks sometimes give accounts new
+// ids (a new card number, a change at the bank); Plaid then can't find the
+// old ones (NO_ACCOUNTS), and picking them again (Add Accounts) brings them
+// back under the new ids. Without this they showed twice, the new copy with
+// default settings (so importing came back on where you'd turned it off).
+// An account Plaid no longer lists, with a twin it does list (same type and
+// last four digits, or the same name when there are no digits), hands its
+// place over: nickname, Count in Totals, hidden, Import Charges, its spot in
+// your order, and its charges in the Inbox and Trash. Only with a complete
+// list (`/accounts/get`), so an account is never taken for gone by mistake.
+// Charges the bank sends again under the new id aren't matched up: they come
+// in like any new charge.
+/** @param {import("../shared/types").BankItem} it @param {import("../shared/types").SyncResult["accounts"]} list */
+function replaceAccounts(it, list) {
+  if (!list || !list.length) return;
+  const listed = new Set(list.map(a => a.account_id));
+  const same = (x, y) => x.type === y.type && (x.mask && y.mask ? x.mask === y.mask : !x.mask && !y.mask && x.name === y.name);
+  const gone = Object.keys(it.accounts).filter(id => !listed.has(id));
+  for (const oldId of gone) {
+    const old = it.accounts[oldId], twins = list.filter(a => same(a, old));
+    // Exactly one twin, and no other gone account that's its twin too: else we can't tell which is which.
+    if (twins.length !== 1 || gone.some(id => id !== oldId && it.accounts[id] && same(it.accounts[id], twins[0]))) continue;
+    const newId = twins[0].account_id, cur = it.accounts[newId] || /** @type {Partial<import("../shared/types").Account>} */ ({});
+    // (Its name, digits, type and balance come from the list right after, in updateAccounts.)
+    const kept = /** @type {import("../shared/types").Account} */ ({ ...old, ...cur });
+    for (const k of /** @type {const} */ (["nick", "total", "hidden", "noImport"])) { if (k in old) /** @type {any} */ (kept)[k] = old[k]; else delete kept[k]; }
+    it.accounts[newId] = kept;
+    delete it.accounts[oldId];
+    for (const r of bank.inbox) if (r.item_id === it.item_id && r.account_id === oldId) r.account_id = newId;
+    for (const t of data.trash) if (t.type === "charge" && t.item.item_id === it.item_id && t.item.account_id === oldId) t.item.account_id = newId;
+    if (bank.acctOrder) {
+      const ok = `${it.item_id}:${oldId}`, nk = `${it.item_id}:${newId}`;   // acctKey in accounts.js
+      bank.acctOrder = bank.acctOrder.filter(k => k !== nk).map(k => k === ok ? nk : k);
+    }
+  }
+}
+
 // Accounts' names and balances from a sync, keeping what the app adds
 // (Count in Totals, nickname, hidden, Import Charges).
 /** @param {import("../shared/types").BankItem} it @param {import("../shared/types").SyncResult["accounts"]} [list] */
@@ -155,10 +193,11 @@ export async function syncBank(manual) {
       ...(i.institution_id ? {} : { needInstitution: true }) })) });
     const total = { inbox: 0, auto: 0, trashed: 0, removed: 0 };
     let notReady = false;
+    const failed = [];
     for (const r of results) {
       const it = bankItem(r.item_id); if (!it) continue;
       if (r.institution_id) it.institution_id = r.institution_id;
-      if (r.error) { it.error = r.error; continue; }
+      if (r.error) { it.error = r.error; if (!failed.includes(it.name)) failed.push(it.name); continue; }
       const c = mergeSync(it, r);
       total.inbox += c.inbox; total.auto += c.auto; total.trashed += c.trashed; total.removed += c.removed;
       if (!r.balancesOnly && !r.next_cursor && !(r.added || []).length) notReady = true;
@@ -169,6 +208,8 @@ export async function syncBank(manual) {
     if (total.auto) parts.push(`${total.auto} sorted automatically`);
     if (total.trashed) parts.push(`${total.trashed} sent to Trash`);
     if (total.removed) parts.push(`${total.removed} cancelled charge${total.removed > 1 ? "s" : ""} removed`);
+    // A bank that failed is never "Up to date" (until 2.16.2 it was).
+    if (failed.length && manual) parts.push(`${failed.length > 1 ? `${failed.length} banks` : failed[0]} couldn't sync`);
     if (parts.length) toast(parts.join(" · "));
     else if (manual) toast(notReady ? "Plaid is still fetching — try again in a minute" : "Up to date");
   } catch (e) { if (manual) toast(plaidMsg(e)); }

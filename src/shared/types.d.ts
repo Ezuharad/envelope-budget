@@ -222,6 +222,8 @@ export interface SyncResult {
   next_cursor: string;
   /** Importing is off: only the accounts (with balances) came back. */
   balancesOnly?: boolean;
+  /** `accounts` is every account of the connection (/accounts/get), not only those with charges in this sync. */
+  complete?: boolean;
   /** Plaid's id for the bank, when the page asked for it (needInstitution). */
   institution_id?: string;
   error?: PlaidError;

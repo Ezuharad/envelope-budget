@@ -12,7 +12,7 @@
 import { BUILD } from "./config.js";
 import { DIR, fm } from "./storage.js";
 import { APP_URL, sigUrl } from "../shared/release.js";
-import { fromBase64, readStamp, verifyRelease } from "../shared/verify.js";
+import { fromBase64, readStamp, utf8Text, verifyRelease } from "../shared/verify.js";
 
 const KEYS = __RELEASE_KEYS__;
 
@@ -37,7 +37,10 @@ export const UPDATE = {
       fetched = null;
       const { data, status } = await download(APP_URL);
       if (status !== 200) throw fail(status === 404 ? "No release found." : `GitHub answered ${status}.`);
-      const s = readStamp(data.toRawString());
+      // Text is decoded here, never with toRawString(), which can guess the
+      // wrong encoding (iOS 27 read the .sig as UTF-7; see shared/verify.js).
+      const bytes = fromBase64(data.toBase64String());
+      const s = readStamp(utf8Text(bytes.subarray(0, 400)));
       if (!s) throw fail("The download isn't a Gudget script.");
       const mine = Number(BUILD.split(" ")[0]);   // NaN for a build made outside git: anything counts as newer
       const newer = !(s.build <= mine);
@@ -46,8 +49,7 @@ export const UPDATE = {
         // with the signature from its own release (see shared/release.js).
         const sig = await download(sigUrl(s.version));
         if (sig.status !== 200 && sig.status !== 404) throw fail(`GitHub answered ${sig.status}.`);
-        const bytes = fromBase64(data.toBase64String());
-        if (sig.status === 404 || !verifyRelease(bytes, sig.data.toRawString(), KEYS))
+        if (sig.status === 404 || !verifyRelease(bytes, utf8Text(fromBase64(sig.data.toBase64String())), KEYS))
           throw fail("The update on GitHub isn't signed with Gudget's key, so it can't be installed. Your copy hasn't changed.", "UNSIGNED");
         fetched = { data, ...s };
       }
