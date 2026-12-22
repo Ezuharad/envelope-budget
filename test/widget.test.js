@@ -5,7 +5,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { launchBrowser, buildWidget, widgetToHTML, SCREENS } = require("./harness");
-const { makeData, ts } = require("./fixtures");
+const { makeData, withSavings, ts } = require("./fixtures");
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -75,6 +75,17 @@ test("widget: an envelope that doesn't track pace isn't orange", async () => {
   assert.equal(await amountColor(data), "#FF9500", "orange: all of it spent on the 1st");
   data.envelopes.find(e => e.id === "r").pace = false;
   assert.equal(await amountColor(data), "#34C759", "green once it doesn't track pace");
+});
+
+test("widget: savings are left out of the totals; one can be shown by name", async () => {
+  const plain = texts(await buildWidget({ data: makeData(), family: "large" }));
+  const t = texts(await buildWidget({ data: withSavings(), family: "large" }));
+  assert.deepEqual(t, plain, "the same as without savings");
+  const one = texts(await buildWidget({ data: withSavings(), family: "small", parameter: "Vacation" }));
+  assert.ok(one.includes("$550.00"), one.join(" | "));
+  assert.ok(one.includes("of $1,500.00"), one.join(" | "));
+  const inline = texts(await buildWidget({ data: withSavings(), family: "accessoryInline", parameter: "New phone" }));
+  assert.deepEqual(inline, ["$50 saved · New phone"]);
 });
 
 test("widget bars: the filled part and a fixed gap add up to the track exactly (no stretchy spacer)", async () => {

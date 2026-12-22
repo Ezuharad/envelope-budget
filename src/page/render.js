@@ -3,10 +3,11 @@ import { bankTrouble, barFrac, showsSpent } from "../shared/rules.js";
 import { bank } from "./bank.js";
 import { mountHist } from "./charts.js";
 import { data } from "./data.js";
-import { envHTML } from "./envelopes.js";
+import { envHTML, mountEnv } from "./envelopes.js";
 import { expensesHTML } from "./expenses.js";
 import { $, nowYM } from "./helpers.js";
-import { histHTML, mountCards } from "./history.js";
+import { histHTML } from "./history.js";
+import { mountCards } from "./cards.js";
 import { I } from "./icons.js";
 import { ensureSnapshot } from "./model.js";
 import { payCfg } from "./payments.js";
@@ -20,7 +21,7 @@ export const title = (name, extra = "") => `<div class="title-row"><h1 class="la
 // only: the History chart filter (ids of envelopes that track pace picked;
 // empty or null = all of them); extra: the envelopes that don't track pace
 // turned on (null = none). See chipState in charts.js.
-/** @type {{ tab: string, edit: boolean, hist: { y: number, m: number }, histView: string, calDay: any, areaSel: any, only: Set<string> | null, extra?: Set<string> | null, histCard?: number, expView: string | null, archQuery: string, acctView?: string }} */
+/** @type {{ tab: string, edit: boolean, hist: { y: number, m: number }, histView: string, calDay: any, areaSel: any, only: Set<string> | null, extra?: Set<string> | null, histCard?: number, envCard?: number, expView: string | null, archQuery: string, acctView?: string }} */
 export const state = { tab: "env", edit: false, hist: nowYM(), histView: "burn", calDay: null, areaSel: null, only: null, extra: null, expView: null, archQuery: "" };
 export const view = $("#view");
 
@@ -32,7 +33,7 @@ export function render() {
   document.documentElement.style.setProperty("--pay", pc ? pc.svc.color : "var(--blue)");
   liveSheets.forEach(f => f());
   document.body.classList.toggle("edit", state.edit);
-  if (state.tab === "env") view.innerHTML = envHTML();
+  if (state.tab === "env") { view.innerHTML = envHTML(); mountEnv(); }
   else if (state.tab === "arch") view.innerHTML = expensesHTML();
   else {
     // The charts are drawn after the HTML goes in, and drawing them measures
@@ -40,7 +41,7 @@ export function render() {
     // deleting or editing an expense, or a sync). Hold its height meanwhile.
     const y = scrollY, held = view.style.minHeight;
     view.style.minHeight = `${Math.max(view.offsetHeight, y + innerHeight)}px`;
-    view.innerHTML = histHTML(); mountCards(); mountHist();
+    view.innerHTML = histHTML(); mountCards("hist", "histCard"); mountHist();
     view.style.minHeight = held;
     if (scrollY !== y) scrollTo(0, y);
   }

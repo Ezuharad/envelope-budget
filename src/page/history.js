@@ -1,6 +1,7 @@
 // History tab (its charts are in charts.js).
-import { MONTHS, totalTone } from "../shared/rules.js";
-import { $, esc, fmt, nowYM, sum } from "./helpers.js";
+import { MONTHS, isSaving, totalTone } from "../shared/rules.js";
+import { cardsHTML } from "./cards.js";
+import { esc, fmt, nowYM, sum } from "./helpers.js";
 import { I } from "./icons.js";
 import { budgetFor, envelopesForMonth, expensesFor, savedThrough } from "./model.js";
 import { meter, state, title } from "./render.js";
@@ -17,24 +18,6 @@ function savedCard(y, m) {
       </section>`;
 }
 
-// After History is drawn: keep showing the card that was showing, and follow
-// swipes between the cards (the dots show which one it is).
-export function mountCards() {
-  const box = $("#histCards"); if (!box) return;
-  const at = i => box.children[i].offsetLeft - box.children[0].offsetLeft;
-  box.scrollLeft = at(state.histCard || 0);
-  box.addEventListener("scroll", () => {
-    const i = Math.round(box.scrollLeft / Math.max(1, at(1)));
-    if (i === (state.histCard || 0)) return;
-    state.histCard = i;
-    document.querySelectorAll("#histDots button").forEach((b, k) => b.classList.toggle("on", k === i));
-  }, { passive: true });
-}
-export function showCard(i) {
-  const box = $("#histCards"); if (!box) return;
-  box.scrollTo({ left: box.children[i].offsetLeft - box.children[0].offsetLeft, behavior: "smooth" });
-}
-
 export function histHTML() {
   const { y, m } = state.hist;
   const n = nowYM(), atNow = y === n.y && m === n.m;
@@ -42,7 +25,9 @@ export function histHTML() {
     const budget = budgetFor(e, y, m), spent = sum(expensesFor(e.id, y, m));
     return { e, budget, spent, left: budget - spent };
   });
-  const tb = rows.reduce((a, r) => a + r.budget, 0), ts = rows.reduce((a, r) => a + r.spent, 0);
+  // The Spent card covers everyday envelopes, like the Envelopes tab.
+  const daily = rows.filter(r => !isSaving(r.e));
+  const tb = daily.reduce((a, r) => a + r.budget, 0), ts = daily.reduce((a, r) => a + r.spent, 0);
   const month = `<div class="month">
         <button class="chev" data-act="prev" aria-label="Previous month">${I.left}</button>
         <div>${MONTHS[m]} ${y}</div>
@@ -55,17 +40,12 @@ export function histHTML() {
         </div>`;
   return `${title("History")}${month}
       ${rows.length ? `
-      <div class="cards" id="histCards">
-      <section class="hero">
+      ${cardsHTML("hist", "histCard", "hcard", [`<section class="hero">
         <div class="hero-label">Spent</div>
         <div class="hero-amt">${fmt(ts)}</div>
         <div class="hero-sub">of ${fmt(tb)} · ${fmt(Math.abs(tb - ts))} ${tb - ts < 0 ? "over" : "left"}</div>
-        ${meter(ts, tb, totalTone(rows, y, m))}
-      </section>
-      ${savedCard(y, m)}
-      </div>
-      <div class="dots" id="histDots">${["Spent", "Saved"].map((k, i) =>
-        `<button data-act="hcard" data-id="${i}" class="${(state.histCard || 0) === i ? "on" : ""}" aria-label="${k}"></button>`).join("")}</div>
+        ${meter(ts, tb, totalTone(daily, y, m))}
+      </section>`, savedCard(y, m)], ["Spent", "Saved"])}
       ${seg}
       <div class="card" style="margin-top:10px">
         <div id="chart"></div>

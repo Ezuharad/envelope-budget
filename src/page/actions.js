@@ -6,7 +6,7 @@ import { mountBreakdown, mountCalendar, mountHist, tapChip } from "./charts.js";
 import { data } from "./data.js";
 import { confirmDelete, envelopeSheet } from "./envelope-sheet.js";
 import { expenseSheet } from "./expense-sheet.js";
-import { showCard } from "./history.js";
+import { showCard } from "./cards.js";
 import { $, targetOf } from "./helpers.js";
 import { sortSheet } from "./inbox.js";
 import { render, state, view } from "./render.js";
@@ -35,12 +35,13 @@ function inPlace(fn) {
 export const actions = {
   tab: id => { state.tab = id; state.edit = false; view.style.minHeight = ""; render(); scrollTo(0, 0); },
   edit: () => setEdit(false),
-  add: () => envelopeSheet(null),
+  add: id => envelopeSheet(null, id === "save"),
   env: id => state.edit ? envelopeSheet(id) : expenseSheet(id),
   del: id => confirmDelete(id),
   prev: () => inPlace(() => { const { y, m } = state.hist; state.hist = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; state.calDay = state.areaSel = null; state.only = state.extra = null; render(); }),
   next: () => inPlace(() => { const { y, m } = state.hist; state.hist = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; state.calDay = state.areaSel = null; state.only = state.extra = null; render(); }),
-  hcard: id => showCard(Number(id)),
+  hcard: id => showCard("hist", Number(id)),
+  ecard: id => showCard("env", Number(id)),
   hview: id => inPlace(() => { state.histView = id; state.calDay = state.areaSel = null; render(); }),
   area: id => { state.areaSel = state.areaSel === id ? null : id; mountBreakdown(); },
   calday: id => {

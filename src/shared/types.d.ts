@@ -25,6 +25,10 @@ export interface Envelope {
   deleted?: boolean;
   /** false: doesn't track the even pace (never orange; due up front on the Line chart). Absent = tracks it. */
   pace?: boolean;
+  /** A saving envelope: "YYYY-MM", the month it started keeping what's left from month to month. Absent = an everyday envelope. */
+  keep?: string;
+  /** A saving envelope's target, in cents. */
+  goal?: Cents;
 }
 
 export interface Expense {
@@ -163,6 +167,8 @@ export interface Settings {
   cardWarn?: number;
   /** false = Show Cents off: tabs and widgets show whole dollars (sheets still show cents). Absent = on. */
   cents?: false;
+  /** "day" = calendar dots are sized to fit each day on its own; absent = one scale for the whole month. */
+  calDots?: "day";
 }
 
 export interface Data {

@@ -47,4 +47,16 @@ function makeData() {
   };
 }
 
-module.exports = { FIXED_NOW, Y, M, TODAY, ENVELOPES, makeData, ts };
+// Adds two saving envelopes (the Envelopes tab's Savings card): Vacation,
+// saving $200 a month since August with a $1,500 target, a $250 deposit paid
+// in October (balance $550); and New phone, $50 a month from this month.
+function withSavings(d = makeData()) {
+  const key = k => { const t = new Date(Y, M - k, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; };
+  d.envelopes.push(
+    { id: "s", name: "Vacation", budget: 20000, color: "indigo", keep: key(3), goal: 150000 },
+    { id: "c", name: "New phone", budget: 5000, color: "pink", keep: key(0) });
+  d.expenses.push({ id: "dep", env: "s", cents: 25000, title: "Hotel deposit", note: "", ts: ts(10, M - 1) });
+  return d;
+}
+
+module.exports = { FIXED_NOW, Y, M, TODAY, ENVELOPES, makeData, withSavings, ts };

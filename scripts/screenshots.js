@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const { launchBrowser, openApp, buildWidget, widgetToHTML, sleep } = require("../test/harness");
-const { makeData } = require("../test/fixtures");
+const { makeData, withSavings } = require("../test/fixtures");
 
 const OUT = path.join(__dirname, "..", "screenshots");
 
@@ -15,7 +15,7 @@ const OUT = path.join(__dirname, "..", "screenshots");
   const browser = await launchBrowser();
   const shots = [];
   for (const scheme of ["light", "dark"]) {
-    const data = makeData();
+    const data = withSavings();
     data.moves = [{ id: "m1", from: "f", to: "g", cents: 5000, note: "", ts: data.expenses[3].ts }];
     const app = await openApp(browser, { data, colorScheme: scheme });
     const { page, sheet } = app;
@@ -27,6 +27,9 @@ const OUT = path.join(__dirname, "..", "screenshots");
     };
     await shot("1-envelopes");
     await page.click('.env[data-id="g"]'); await shot("2-add-expense");
+    await sheet().locator("#cancel").click(); await sleep(350);
+    await page.click('[data-act="ecard"][data-id="1"]'); await sleep(400); await shot("10-savings");
+    await page.click('.env[data-id="s"]'); await shot("11-savings-expense");
     await sheet().locator("#cancel").click(); await sleep(350);
     await page.click('[data-id="hist"]'); await shot("3-history-burndown");
     await page.click('[data-act="hview"][data-id="cal"]');

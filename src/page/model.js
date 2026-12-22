@@ -1,5 +1,5 @@
 // Envelopes, colours, monthly budget snapshots, moves.
-import { keyOf, monthBudget } from "../shared/rules.js";
+import { envMoney, isSaving, keyOf, monthBudget } from "../shared/rules.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
 import { isCur, nowYM, sum } from "./helpers.js";
@@ -8,7 +8,8 @@ import { isCur, nowYM, sum } from "./helpers.js";
 export const COLORS = ["blue", "green", "orange", "purple", "pink", "teal", "yellow", "indigo", "brown", "mint", "red", "gray"];
 export const col = e => `var(--c-${COLORS.includes(e.color) ? e.color : "gray"})`;
 export const dot = e => `<span class="dot" style="background:${col(e)}"></span>`;
-export const active = () => data.envelopes.filter(e => !e.deleted);
+// Everyday envelopes first, then saving ones (so pickers list savings last).
+export const active = () => { const a = data.envelopes.filter(e => !e.deleted); return [...a.filter(e => !isSaving(e)), ...a.filter(isSaving)]; };
 export const nextColor = () => {
   const used = new Set(active().map(e => e.color));
   return COLORS.slice(0, 10).find(c => !used.has(c)) || COLORS[active().length % 10];
@@ -32,9 +33,12 @@ export function setCurrentBudget(id, cents) {
   const { y, m } = nowYM();
   (data.budgets[keyOf(y, m)] || (data.budgets[keyOf(y, m)] = {}))[id] = cents;
 }
-// A month's budget for an envelope, including any money moved in or out
-// (the rules are in shared.js).
-export const budgetFor = (env, y, m) => monthBudget(data, env, y, m);
+// The money in an envelope for a month: its budget, any money moved in or
+// out, and what a saving envelope carried in (the rules are in shared/rules.js).
+export const budgetFor = (env, y, m) => envMoney(data, env, y, m);
+// Everyday envelopes, and saving ones (the Envelopes tab's Savings card).
+export const everyday = () => active().filter(e => !isSaving(e));
+export const savings = () => active().filter(isSaving);
 export function expensesFor(id, y, m) {
   return data.expenses.filter(x => {
     const d = new Date(x.ts);
@@ -67,7 +71,8 @@ export function savedThrough(y, m) {
   for (let Y = start ? start.y : 0, Mo = start ? start.m : 0; start && (Y < end.y || (Y === end.y && Mo <= end.m));) {
     const envs = envelopesForMonth(Y, Mo);
     if (envs.length) {
-      cents += envs.reduce((a, e) => a + budgetFor(e, Y, Mo) - sum(expensesFor(e.id, Y, Mo)), 0);
+      // Each month on its own: what a saving envelope carried in was already counted.
+      cents += envs.reduce((a, e) => a + monthBudget(data, e, Y, Mo) - sum(expensesFor(e.id, Y, Mo)), 0);
       months++;
       if (!first) first = { y: Y, m: Mo };
     }

@@ -26,6 +26,8 @@ export function settingsSheet() {
       <label class="toggle roomy"><span>Show Cents</span><input type="checkbox" id="cents" ${showsCents(data) ? "checked" : ""}><i></i></label>
       <div class="form-title">Credit cards turn orange at</div>
       <div class="seg" style="margin:0">${CARD_WARN.map(p => `<button data-warn="${p}" class="${cardWarnPct(data) === p ? "on" : ""}">${p ? p + "%" : "Off"}</button>`).join("")}</div>
+      <div class="form-title">Calendar dots compare</div>
+      <div class="seg" style="margin:0"><button data-cal="month" class="${dayDots() ? "" : "on"}">Across the Month</button><button data-cal="day" class="${dayDots() ? "on" : ""}">Within a Day</button></div>
       <div class="form-title">Bank</div>
       <div class="group">
         <button class="set-row" id="keys"><span>Plaid Keys</span><span class="val" id="keysval">${bankState.configured ? "Saved" : "Not set"}</span>${I.disc}</button>
@@ -58,6 +60,12 @@ export function settingsSheet() {
     save(); render();
   };
   sheet.addEventListener("click", e => {
+    const c = e.target.closest("[data-cal]"); if (!c) return;
+    if (c.dataset.cal === "day") data.settings.calDots = "day"; else delete data.settings.calDots;
+    sheet.querySelectorAll("[data-cal]").forEach(x => x.classList.toggle("on", x === c));
+    save(); render();
+  });
+  sheet.addEventListener("click", e => {
     const b = e.target.closest("[data-bars]"); if (!b) return;
     if (b.dataset.bars === "spent") data.settings.bars = "spent"; else delete data.settings.bars;
     sheet.querySelectorAll("[data-bars]").forEach(x => x.classList.toggle("on", x === b));
@@ -67,6 +75,7 @@ export function settingsSheet() {
 
 // Credit card warning levels to pick from (percent of the limit; 0 = never).
 const CARD_WARN = [0, 30, 50, 75, 90];
+const dayDots = () => data.settings.calDots === "day";
 const payName = () => { const c = payCfg(); return c ? c.svc.name : "Off"; };
 
 // Settings → Request With: a name for each app, one of them in use.

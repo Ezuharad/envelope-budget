@@ -2,7 +2,7 @@
 // One sheet for adding an expense / refund / move from envelope `id`,
 // editing an expense `ex`, or editing a move `mv`.
 // `preset` fills in a new entry, e.g. a refund for an expense: { kind, cents, title }.
-import { commas, netMoved, pad, snapshotBudget } from "../shared/rules.js";
+import { carriedIn, commas, isSaving, netMoved, pad, snapshotBudget } from "../shared/rules.js";
 import { save } from "./bridge.js";
 import { CUR, data } from "./data.js";
 import { $, esc, fmt, sum, todayStr, uid } from "./helpers.js";
@@ -22,14 +22,16 @@ export function expenseSheet(id, ex, mv, preset) {
   let amt = "";
   const amtOf = c => { const a = Math.abs(c); return a % 100 ? (a / 100).toFixed(2) : String(a / 100); };
   if (editing) amt = amtOf(rec.cents); else if (preset) amt = amtOf(preset.cents);
-  const livePick = data.envelopes.filter(e => !e.deleted || e.id === envId || e.id === from || e.id === to);
+  // Everyday envelopes first, then saving ones.
+  const livePick = data.envelopes.filter(e => !e.deleted || e.id === envId || e.id === from || e.id === to)
+    .sort((a, b) => Number(isSaving(a)) - Number(isSaving(b)));
   if (!to) to = (livePick.find(e => !e.deleted && e.id !== from) || {}).id || null;
   // What's left in an envelope for the month of the chosen date, not
-  // counting the record being edited.
+  // counting the record being edited (for a saving envelope, its balance).
   const leftFor = eid => {
     const env = envById(eid); if (!env) return 0;
     const [Y, M] = ($("#date", sheet)?.value || origDate).split("-").map(Number);
-    return snapshotBudget(data, env, Y, M - 1) + netMoved(data.moves, eid, Y, M - 1, mv && mv.id)
+    return snapshotBudget(data, env, Y, M - 1) + carriedIn(data, env, Y, M - 1) + netMoved(data.moves, eid, Y, M - 1, mv && mv.id)
       - sum(expensesFor(eid, Y, M - 1).filter(x => !ex || x.id !== ex.id));
   };
   const opts = sel => livePick.map(e => `<option value="${e.id}"${e.id === sel ? " selected" : ""}>${esc(e.name)}${e.deleted ? " (deleted)" : ""}</option>`).join("");

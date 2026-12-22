@@ -7,11 +7,11 @@ import { setEdit, suppressTaps } from "./actions.js";
 import { save } from "./bridge.js";
 import { data } from "./data.js";
 import { targetOf } from "./helpers.js";
-import { active } from "./model.js";
+import { active, envById } from "./model.js";
 import { render, state } from "./render.js";
 
 let drag = null;
-const ROWS = "#envList .env, .acct-list .acct-row";
+const ROWS = "#envList .env, #saveList .env, .acct-list .acct-row";
 // How far the page (or the sheet the row is in) is scrolled.
 const scrolled = () => drag.sc ? drag.sc.scrollTop : scrollY;
 // Called once at start.
@@ -110,10 +110,12 @@ function endPress() {
         all.splice(start, group.length, ...group);
         saveAcctOrder(all);
       } else if (target !== index) {
-        const list = active();
+        // The list it was dragged in (everyday or savings) in its new order,
+        // then the other list, then deleted envelopes.
+        const list = rows.map(r => envById(r.dataset.id));
         const [moved] = list.splice(index, 1);
         list.splice(target, 0, moved);
-        data.envelopes = [...list, ...data.envelopes.filter(e => e.deleted)];
+        data.envelopes = [...list, ...active().filter(e => !list.includes(e)), ...data.envelopes.filter(e => e.deleted)];
         save();
       }
       render();

@@ -189,21 +189,28 @@ export function mountCalendar() {
   // Days after today can't be picked (like the Line chart, which stops at today).
   const sel = state.calDay && state.calDay <= days && !future(state.calDay) ? state.calDay : null;
 
-  // Dot area is proportional to the amount. The scale tops out at the
-  // month's 90th-percentile envelope-day, so one huge payment (like rent)
-  // gets the biggest dot without shrinking everything else to specks.
-  // Each cell has a fixed dot box; if a busy day's dots don't fit, that
-  // day's dots shrink together so nothing spills over.
+  // Dot area is proportional to the amount, on one scale for the whole
+  // month. The scale tops out at the month's 90th-percentile envelope-day,
+  // so one huge payment (like rent) doesn't shrink everything else to
+  // specks; dots above it are full size with a ring inside ("big").
+  // Each cell has a fixed dot box; if the busiest day's dots don't fit,
+  // every dot in the month shrinks by the same factor, so sizes still
+  // compare across days. With Settings → Calendar dots compare "Within a
+  // Day" (settings.calDots = "day"), each day shrinks only its own dots
+  // instead. Tiny amounts get a minimum size so they show.
   const cellW = ((box.clientWidth || 330) - 6 * 4) / 7;
-  const BOX_W = Math.max(20, Math.floor(cellW - 8)), BOX_H = 30, GAP = 2, MIN_D = 4, MAX_D = Math.min(18, BOX_W);
+  const BOX_W = Math.max(20, Math.floor(cellW - 8)), BOX_H = 30, GAP = 2, MIN_D = 3, MAX_D = Math.min(18, BOX_W);
   const amounts = [];
   for (const s of series) for (let d = 1; d <= days; d++) if (s.byDay[d]) amounts.push(Math.abs(s.byDay[d]));
   amounts.sort((a, b) => a - b);
   const peak = Math.max(1, amounts.length ? amounts[Math.floor((amounts.length - 1) * 0.9)] : 1);
-  const diam = c => MIN_D + (MAX_D - MIN_D) * Math.sqrt(Math.min(1, Math.abs(c) / peak));
-  function fit(ds) {
-    for (let k = 1; k > 0.05; k *= 0.92) {
-      const sz = ds.map(d => d * k), rows = [];
+  const diam = c => MAX_D * Math.sqrt(Math.min(1, Math.abs(c) / peak));
+  const sized = (ds, k) => ds.map(d => Math.max(MIN_D, d * k));
+  // The largest factor (1 or less) at which these dots fit in the box.
+  function fitK(ds) {
+    let k = 1;
+    for (; k > 0.05; k *= 0.92) {
+      const sz = sized(ds, k), rows = [];
       let row = [], w = 0;
       for (const d of sz) {
         if (row.length && w + GAP + d > BOX_W) { rows.push(row); row = []; w = 0; }
@@ -212,18 +219,24 @@ export function mountCalendar() {
       rows.push(row);
       const h = rows.reduce((a, r) => a + Math.max(...r), 0) + GAP * (rows.length - 1);
       const wMax = Math.max(...rows.map(r => r.reduce((a, b) => a + b, 0) + GAP * (r.length - 1)));
-      if (h <= BOX_H && wMax <= BOX_W) return sz;
+      if (h <= BOX_H && wMax <= BOX_W) break;
     }
-    return ds.map(() => 2);
+    return k;
+  }
+  const hitsOn = d => series.filter(s => s.byDay[d]);
+  const perDay = data.settings.calDots === "day";
+  let K = 1;
+  if (!perDay) for (let d = 1; d <= days; d++) {
+    const hits = hitsOn(d);
+    if (hits.length) K = Math.min(K, fitK(hits.map(s => diam(s.byDay[d]))));
   }
   const dotsFor = d => {
-    const hits = series.filter(s => s.byDay[d]);
-    const sz = fit(hits.map(s => diam(s.byDay[d])));
+    const hits = hitsOn(d), ds = hits.map(s => diam(s.byDay[d]));
+    const sz = sized(ds, perDay ? fitK(ds) : K);
     return hits.map((s, i) => {
-      const px = sz[i].toFixed(1), c = col(s.e);
-      return s.byDay[d] > 0
-        ? `<i style="width:${px}px;height:${px}px;background:${c}"></i>`
-        : `<i style="width:${px}px;height:${px}px;box-shadow:inset 0 0 0 1.5px ${c}"></i>`;
+      const px = sz[i].toFixed(1), v = s.byDay[d];
+      const cls = [v < 0 ? "ref" : "", Math.abs(v) > peak ? "big" : ""].filter(Boolean).join(" ");
+      return `<i${cls ? ` class="${cls}"` : ""} style="width:${px}px;height:${px}px;--c:${col(s.e)}"></i>`;
     }).join("");
   };
   let g = ["S", "M", "T", "W", "T", "F", "S"].map(h => `<div class="cal-h">${h}</div>`).join("");

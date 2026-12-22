@@ -60,7 +60,17 @@ export function makeSample(now) {
   const dinner = expenses.filter(x => x.title === "Thai Basil").pop();
   if (dinner) dinner.note = "with Sam";
 
-  return { version: 1, envelopes: ENVELOPES.map(e => ({ ...e })), expenses, budgets: {} };
+  // Savings (the Envelopes tab's second card): a trip with a target, saved
+  // for since five months ago, with the flights paid two months ago; and a
+  // laptop fund with no target, started three months ago.
+  const ago = k => { const d = new Date(Y, M - k, 1); return { y: d.getFullYear(), m: d.getMonth(), key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` }; };
+  const flights = ago(2);
+  add("j", flights.y, flights.m, 14, 112000, "Flights to Tokyo");
+  const saving = [
+    { id: "j", name: "Japan trip", budget: 40000, color: "indigo", keep: ago(5).key, goal: 300000 },
+    { id: "l", name: "New laptop", budget: 15000, color: "pink", keep: ago(3).key },
+  ];
+  return { version: 1, envelopes: [...ENVELOPES.map(e => ({ ...e })), ...saving], expenses, budgets: {} };
 }
 
 export function makeEmpty() {

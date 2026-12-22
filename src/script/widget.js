@@ -1,7 +1,7 @@
 // Home Screen: small / medium / large. Lock Screen: inline / circular /
 // rectangular. Long-press the widget → Edit Widget → Parameter: type an
 // envelope's name to show just that envelope; leave it empty for all of them.
-import { MONTHS, barFrac, cardAlert, money, monthBudget, paced, showsCents, showsSpent, bankTrouble, tone, totalTone } from "../shared/rules.js";
+import { MONTHS, barFrac, cardAlert, envMoney, isSaving, money, paced, showsCents, showsSpent, bankTrouble, tone, totalTone } from "../shared/rules.js";
 import { CURRENCY } from "./config.js";
 
 const PALETTE = {
@@ -26,17 +26,20 @@ const wEnvColor = e => { const p = PALETTE[e.color] || PALETTE.gray; return dyn(
 function monthSummary(d) {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   const mine = (d.expenses || []).filter(x => { const t = new Date(x.ts); return t.getFullYear() === y && t.getMonth() === m; });
-  const rows = (d.envelopes || []).filter(e => !e.deleted).map(e => {
-    const budget = monthBudget(d, e, y, m);
+  // Saving envelopes (left = their balance) aren't in the totals or the
+  // list; a widget can show one by its name (Parameter).
+  const all = (d.envelopes || []).filter(e => !e.deleted).map(e => {
+    const budget = envMoney(d, e, y, m);
     const exps = mine.filter(x => x.env === e.id).sort((a, b) => b.ts - a.ts);
     const spent = exps.reduce((t, x) => t + x.cents, 0);
     return { e, budget, spent, left: budget - spent, exps };
   });
+  const rows = all.filter(r => !isSaving(r.e)), saves = all.filter(r => isSaving(r.e));
   const budget = rows.reduce((a, r) => a + r.budget, 0), spent = rows.reduce((a, r) => a + r.spent, 0);
   const daysLeft = new Date(y, m + 1, 0).getDate() - now.getDate() + 1;
   const bank = d.bank || /** @type {Partial<import("../shared/types").Bank>} */ ({});
   return {
-    rows, budget, spent, left: budget - spent, month: MONTHS[m],
+    rows, saves, budget, spent, left: budget - spent, month: MONTHS[m],
     days: daysLeft === 1 ? "Last day" : `${daysLeft} days left`,
     toSort: (bank.inbox || []).length,
     // A bank that needs signing in again.
@@ -137,16 +140,19 @@ function wCaption(parent, caption, width, s, short) {
 /**
  * @param {WidgetStack | ListWidget} parent
  * @param {{ caption: string, short?: string, left: number, budget: number, spent: number, t: "red" | "orange" | "green", sub?: string | null,
- *   width: number, big: number, s: ReturnType<typeof monthSummary> }} o
+ *   width: number, big: number, s: ReturnType<typeof monthSummary>, saving?: boolean, goal?: number }} o
  */
-function wHeader(parent, { caption, short, left, budget, spent, t, sub, width, big, s }) {
+function wHeader(parent, { caption, short, left, budget, spent, t, sub, width, big, s, saving, goal }) {
   wCaption(parent, caption, width, s, short);
   parent.addSpacer(1);
-  // In "spent" mode the big number is what's been spent (red once over budget).
-  wFit(parent, wFmt(wSpentBars ? spent : left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
+  // In "spent" mode the big number is what's been spent (red once over
+  // budget); a saving envelope always shows its balance.
+  wFit(parent, wFmt(wSpentBars && !saving ? spent : left), width - 4, big, Math.round(big * 0.6), left < 0 ? WC.red : WC.label, "bold");
   if (sub) wText(parent, sub, 12, WC.sec);
   parent.addSpacer(6);
-  wMeter(parent, width, wFrac(spent, budget), WC[t], spent > budget);
+  if (!saving) wMeter(parent, width, wFrac(spent, budget), WC[t], spent > budget);
+  else if (goal) wMeter(parent, width, left / goal, left < 0 ? WC.red : WC.green, left < 0);
+  else parent.addSpacer(6);
 }
 
 // Rough width of an amount in points, so names can be given whatever is left
@@ -202,29 +208,34 @@ export function buildWidget(d, family, param) {
   wSpentBars = showsSpent(d);
   wCents = showsCents(d);
   const want = (param || "").trim().toLowerCase();
-  const one = want ? s.rows.find(r => r.e.name.toLowerCase() === want) : null;
+  const one = want ? [...s.rows, ...s.saves].find(r => r.e.name.toLowerCase() === want) : null;
+  // A saving envelope shows its balance (whatever the bars show), with a
+  // bar toward its target if it has one.
+  const saving = !!one && isSaving(one.e), goal = saving ? one.e.goal || 0 : 0;
   const t = one ? tone(one.left, one.budget, undefined, undefined, paced(one.e)) : totalTone(s.rows);
-  const subject = one
+  const subject = saving
+    ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent, t, saving, goal }
+    : one
     ? { caption: one.e.name, left: one.left, budget: one.budget, spent: one.spent, t }
     : wSpentBars ? { caption: "Spent", short: "Spent", left: s.left, budget: s.budget, spent: s.spent, t }
     : { caption: "Left to spend", short: "Left", left: s.left, budget: s.budget, spent: s.spent, t };
 
   // ---- Lock Screen
   if (family === "accessoryInline") {
-    w.addText(wSpentBars ? `${wFmt(subject.spent, true)} spent${one ? " · " + one.e.name : ""}`
+    w.addText(saving ? `${wFmt(one.left, true)} ${one.left < 0 ? "short" : "saved"} · ${one.e.name}` : wSpentBars ? `${wFmt(subject.spent, true)} spent${one ? " · " + one.e.name : ""}`
       : `${wFmt(subject.left, true)} ${subject.left < 0 ? "over" : "left"}${one ? " · " + one.e.name : ""}`);
     return w;
   }
   if (family === "accessoryCircular") {
     w.addAccessoryWidgetBackground = true;
-    const t1 = w.addText(wSpentBars ? "SPENT" : subject.left < 0 ? "OVER" : "LEFT"); t1.font = Font.semiboldSystemFont(9); t1.centerAlignText();
-    const t2 = w.addText(wFmt(wSpentBars ? subject.spent : Math.abs(subject.left), true)); t2.font = Font.boldRoundedSystemFont(14);
+    const t1 = w.addText(saving ? (one.left < 0 ? "SHORT" : "SAVED") : wSpentBars ? "SPENT" : subject.left < 0 ? "OVER" : "LEFT"); t1.font = Font.semiboldSystemFont(9); t1.centerAlignText();
+    const t2 = w.addText(wFmt(wSpentBars && !saving ? subject.spent : Math.abs(subject.left), true)); t2.font = Font.boldRoundedSystemFont(14);
     t2.minimumScaleFactor = 0.4; t2.lineLimit = 1; t2.centerAlignText();
     return w;
   }
   if (family === "accessoryRectangular") {
     const t1 = w.addText(one ? one.e.name : wSpentBars ? "Spent" : "Left to spend"); t1.font = Font.semiboldSystemFont(12); t1.lineLimit = 1;
-    const t2 = w.addText(wFmt(wSpentBars ? subject.spent : subject.left)); t2.font = Font.boldRoundedSystemFont(20); t2.minimumScaleFactor = 0.5; t2.lineLimit = 1;
+    const t2 = w.addText(wFmt(wSpentBars && !saving ? subject.spent : subject.left)); t2.font = Font.boldRoundedSystemFont(20); t2.minimumScaleFactor = 0.5; t2.lineLimit = 1;
     const t3 = w.addText(s.days); t3.font = Font.systemFont(11); t3.lineLimit = 1;
     return w;
   }
@@ -235,7 +246,7 @@ export function buildWidget(d, family, param) {
   // Usable width / height inside the padding, with a little slack so nothing
   // touches the edge.
   const box = widgetBox(family), IW = box.w - 30 - 4, IH = box.h - 28;
-  if (!s.rows.length) {
+  if (!s.rows.length && !one) {
     wText(w, "No envelopes yet", 15, WC.label, "semibold");
     wText(w, "Tap to create one.", 12, WC.sec);
     return w;
@@ -281,7 +292,7 @@ export function buildWidget(d, family, param) {
   wHeader(w, { ...subject, sub: s.days, width: IW, big: 26, s });
   w.addSpacer();
   if (one) {
-    wText(w, `Spent ${wFmt(one.spent)}`, 12, WC.sec);
+    wText(w, saving ? (goal ? `of ${wFmt(goal)}` : `${wFmt(one.e.budget)} a month`) : `Spent ${wFmt(one.spent)}`, 12, WC.sec);
     if (one.exps[0]) wText(w, `Last: ${one.exps[0].title || "Expense"} · ${wFmt(one.exps[0].cents)}`, 12, WC.sec);
   } else {
     const list = w.addStack(); list.layoutVertically(); list.spacing = 3;

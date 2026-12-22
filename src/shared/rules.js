@@ -28,10 +28,15 @@ export function paceFrac(y, m) {
   if (y === undefined || (y === ny && m === nm)) return n.getDate() / new Date(ny, nm + 1, 0).getDate();
   return y < ny || (y === ny && m < nm) ? 1 : 0;
 }
-// Envelopes track the even pace unless turned off (pace: false), for things
-// paid all at once like rent.
+// A saving envelope keeps what's left (or what it's short) from month to
+// month (keep: the month it started); it's made on the Envelopes tab's
+// Savings card.
 /** @param {Envelope} e */
-export const paced = e => e.pace !== false;
+export const isSaving = e => !!e.keep;
+// Envelopes track the even pace unless turned off (pace: false), for things
+// paid all at once like rent. Saving envelopes never do.
+/** @param {Envelope} e */
+export const paced = e => e.pace !== false && !isSaving(e);
 
 // Red once over budget; orange while spending is ahead of an even pace (never
 // for an envelope that doesn't track pace).
@@ -73,6 +78,30 @@ export function snapshotBudget(d, env, y, m) {
 // A month's budget for an envelope, including money moved in or out.
 /** @type {(d: Data, env: Envelope, y: number, m: number) => number} */
 export const monthBudget = (d, env, y, m) => snapshotBudget(d, env, y, m) + netMoved(d.moves, env.id, y, m);
+
+// What a saving envelope brings into month y/m: for every month from the
+// one it started keeping leftovers (env.keep) to the one before y/m, its
+// budget (with moves) minus what was spent. Negative when it overspent: the
+// coming months pay that back first. 0 for other envelopes.
+/** @param {Data} d @param {Envelope} env @param {number} y @param {number} m */
+export function carriedIn(d, env, y, m) {
+  if (!isSaving(env)) return 0;
+  let [Y, M] = String(env.keep).split("-").map(Number); M--;
+  if (!(Y >= 0 && M >= 0) || Y > y || (Y === y && M >= m)) return 0;
+  const spent = {};
+  for (const x of d.expenses || []) {
+    if (x.env !== env.id) continue;
+    const t = new Date(x.ts), k = keyOf(t.getFullYear(), t.getMonth());
+    spent[k] = (spent[k] || 0) + x.cents;
+  }
+  let n = 0;
+  for (; Y < y || (Y === y && M < m); M === 11 ? (Y++, M = 0) : M++) n += monthBudget(d, env, Y, M) - (spent[keyOf(Y, M)] || 0);
+  return n;
+}
+// The money in an envelope for a month: its budget with moves, plus what a
+// saving envelope carried in. What's left of it is a saving envelope's balance.
+/** @type {(d: Data, env: Envelope, y: number, m: number) => number} */
+export const envMoney = (d, env, y, m) => monthBudget(d, env, y, m) + carriedIn(d, env, y, m);
 
 // How full a budget bar is, 0–1. Bars show what's left by default (full on
 // the 1st, shrinking); Settings can switch them to what's spent.

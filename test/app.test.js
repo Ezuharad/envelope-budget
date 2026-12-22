@@ -5,7 +5,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { launchBrowser, openApp, sleep, SCRIPT_FILE, signed } = require("./harness");
 const { newReleaseKeys } = require("../src/shared/verify.js");
-const { makeData, TODAY, M, Y, FIXED_NOW } = require("./fixtures");
+const { makeData, withSavings, TODAY, M, Y, FIXED_NOW } = require("./fixtures");
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -154,7 +154,7 @@ test("expenses: sliding a row shows a trash can that opens; red fills the whole 
 
 test("moves: shift budget between envelopes without changing the total", () => withApp(async ({ page, sheet, saved }) => {
   const meta = id => page.locator(`.env[data-id="${id}"] .meta`).innerText();
-  const total = () => page.locator(".hero-amt").innerText();
+  const total = () => page.locator(".hero-amt").first().innerText();
   const [f0, g0, t0] = [await meta("f"), await meta("g"), await total()];
   await page.click('.env[data-id="f"]');
   await sleep(450);
@@ -520,6 +520,31 @@ test("settings: Show Cents off shows whole dollars on the tabs; sheets keep cent
   assert.ok(!("cents" in (await saved()).settings), "back on: the field is removed");
 }));
 
+test("settings: calendar dots compare across the month, or within a day", () => withApp(async ({ page, sheet, saved }) => {
+  const sizes = d => page.$$eval(`.cal-d[data-id="${d}"] .dots i`, e => e.map(x => x.getBoundingClientRect().width));
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await page.click('[data-act="hview"][data-id="cal"]');
+  // Across the month (the default): Nov 1 is the busiest day, so its dots set
+  // the shrink for everyone; one $87 dot on the 18th shrinks with it.
+  const month1 = await sizes(1), month18 = await sizes(18);
+  assert.equal(await page.locator('.cal-d[data-id="1"] .dots i.big').count(), 1, "rent is over the cap");
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  assert.equal(await sheet().locator('[data-cal="month"]').getAttribute("class"), "on");
+  await sheet().locator('[data-cal="day"]').click();
+  assert.equal((await saved()).settings.calDots, "day");
+  await sheet().locator("#done").click();
+  await sleep(400);
+  // Within a day: the 18th's lone dot no longer shrinks for Nov 1's sake.
+  const day1 = await sizes(1), day18 = await sizes(18);
+  assert.ok(day18[0] > month18[0], `${day18[0]} > ${month18[0]}`);
+  assert.ok(Math.max(...day1) >= Math.max(...month1));
+  await page.click('[data-act="settings"]');
+  await sleep(450);
+  await sheet().locator('[data-cal="month"]').click();
+  assert.ok(!("calDots" in (await saved()).settings), "back to the month: the field is removed");
+}));
+
 const KEYS = { "envbudget.plaid.client_id": "id", "envbudget.plaid.secret": "secret", "envbudget.plaid.env": "production",
   "envbudget.plaid.items": '["i"]', "envbudget.plaid.token.i": "tok" };
 
@@ -764,7 +789,7 @@ test("settings: Money Spent shows spent amounts on envelopes, not just bars", ()
   await sheet().locator('[data-bars="spent"]').click();
   await sheet().locator("#done").click();
   await sleep(400);
-  assert.equal(await page.locator(".hero-label").innerText(), "SPENT");
+  assert.equal(await page.locator(".hero-label").first().innerText(), "SPENT");
   const g = page.locator('.env[data-id="g"]');
   const data = makeData();
   const spentG = data.expenses.filter(x => x.env === "g" && new Date(x.ts).getMonth() === M).reduce((a, x) => a + x.cents, 0);
@@ -1010,6 +1035,85 @@ test("envelopes: the edit sheet has no Delete button; the ⊖ badge while rearra
   await sleep(450);
   assert.match(await sheet().innerText(), /Delete “Household”\?/);
 }));
+
+const shownPage = page => page.$$eval(".env-page", ps => ps.findIndex(p => !p.hidden));
+
+test("savings: a second card on the Envelopes tab, with its own list; totals leave savings out", () => withApp(async ({ page }) => {
+  assert.equal(await page.locator(".hero-amt").first().innerText(), "$262.11", "Left to spend: everyday envelopes only");
+  assert.equal(await shownPage(page), 0);
+  assert.equal(await page.locator("#envList .env").count(), 5);
+  await page.click('[data-act="ecard"][data-id="1"]');
+  await sleep(600);
+  assert.equal(await shownPage(page), 1);
+  assert.equal(await page.locator("#envCards .hero").nth(1).locator(".hero-amt").innerText(), "$600.00");
+  const vac = page.locator('#saveList .env[data-id="s"]');
+  assert.match(await vac.locator(".amt").innerText(), /\$550\.00\s*saved/);
+  assert.equal(await vac.locator(".meta").innerText(), "$550.00 of $1,500.00");
+  const frac = await vac.locator(".meter i").evaluate(i => i.getBoundingClientRect().width / i.parentElement.getBoundingClientRect().width);
+  assert.ok(Math.abs(frac - 550 / 1500) < 0.01, String(frac));
+  assert.equal(await page.locator('#saveList .env[data-id="c"] .meta').innerText(), "$50.00 a month");
+  // The card stays while the app is open.
+  await page.click('[data-act="tab"][data-id="hist"]');
+  await page.click('[data-act="tab"][data-id="env"]');
+  await sleep(300);
+  assert.equal(await shownPage(page), 1);
+  // Swiping back shows the everyday list again.
+  await page.$eval("#envCards", b => b.scrollTo({ left: 0 }));
+  await sleep(400);
+  assert.equal(await shownPage(page), 0);
+  // History's Spent card leaves savings out too.
+  await page.click('[data-act="tab"][data-id="hist"]');
+  assert.match(await page.locator("#histCards .hero-sub").first().innerText(), /^of \$2,500\.00/);
+}, { data: withSavings() }));
+
+test("savings: New Saving Envelope makes one that keeps leftovers, with an optional target", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('[data-act="add"]');
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "New Envelope");
+  assert.equal(await sheet().locator("#goal").count(), 0);
+  await sheet().locator("#cancel").click();
+  await sleep(450);
+  await page.click('[data-act="ecard"][data-id="1"]');
+  await sleep(600);
+  await page.click('.env-page:not([hidden]) [data-act="add"][data-id="save"]');   // the empty Savings card's button
+  await sleep(450);
+  assert.equal(await sheet().locator(".sheet-title").innerText(), "New Saving Envelope");
+  assert.equal(await sheet().locator("#pace").count(), 0, "no Track Pace");
+  await sheet().locator("#nm").fill("Car");
+  await sheet().locator("#bd").fill("100");
+  await sheet().locator("#goal").fill("0");
+  assert.equal(await sheet().locator("#ok").isDisabled(), true, "a target must be above zero");
+  await sheet().locator("#goal").fill("5000");
+  await sheet().locator("#ok").click();
+  await sleep(450);
+  const car = (await saved()).envelopes.find(e => e.name === "Car");
+  assert.equal(car.keep, `${Y}-${String(M + 1).padStart(2, "0")}`);
+  assert.equal(car.goal, 500000);
+  assert.equal(await page.locator(`#saveList .env[data-id="${car.id}"] .meta`).innerText(), "$100.00 of $5,000.00");
+  assert.equal(await page.locator("#envList .env").count(), 5, "not with the everyday envelopes");
+}));
+
+test("savings: spending shows the balance; deleting one keeps it in History", () => withApp(async ({ page, sheet, saved }) => {
+  await page.click('[data-act="ecard"][data-id="1"]');
+  await sleep(600);
+  await page.click('#saveList .env[data-id="s"]');
+  await sleep(450);
+  assert.equal(await sheet().locator("#after").innerText(), "$550.00 left");
+  await sheet().locator("#cancel").click();
+  await sleep(450);
+  await touch(page, '#saveList .env[data-id="c"]', [[100, 300]], 600);   // hold to rearrange
+  await sleep(500);
+  await page.$eval('#saveList .env[data-id="c"] .del', e => e.click());
+  await sleep(450);
+  assert.match(await sheet().innerText(), /Its \$50\.00 will be gone/);
+  await sheet().locator("#yes").click();
+  await sleep(450);
+  const c = (await saved()).envelopes.find(e => e.id === "c");
+  assert.equal(c.deleted, true, "kept (deleted), though it has no expenses");
+  assert.equal(await page.locator('#saveList .env[data-id="c"]').count(), 0);
+  await page.click('[data-act="tab"][data-id="hist"]');
+  assert.match(await page.locator("#chips").innerText(), /New phone/);
+}, { data: withSavings() }));
 
 // Software Update: a built script whose stamp line says this version and build.
 const release = (version, build, extra = "") => ({ code: `// icon-color: green; icon-glyph: envelope;\n// Gudget ${version} · build ${build} · abcdef1\n${extra}` });
